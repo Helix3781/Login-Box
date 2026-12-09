@@ -1,0 +1,149 @@
+name: Cloud Build Sandboxie (x64)
+
+# 为公开仓 sandboxie-plus-local 定制的云端整机编译。
+#
+# 关键差异：本仓源码在 local/ 子目录（不是仓库根），所以所有构建步骤
+# 都带 working-directory: local —— 现有 main.yml 直接照搬官方路径，
+# 在本仓结构下会因找不到 Sandboxie\Sandbox.sln 而失败。
+#
+# 只编译 x64（Core + 驱动 + Plus + Tools），跳过 ARM64 和文档打包，
+# 单次约 15–30 分钟。windows-2022 预装 VS2022 + WDK 22H2。
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: '构建配置'
+        type: choice
+        default: SbieRelease
+        options:
+          - SbieRelease
+          - SbieDebug
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build_x64:
+    runs-on: windows-2022
+    timeout-minutes: 60
+
+    env:
+      CFG: ${{ inputs.configuration || 'SbieRelease' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Load build variables
+        shell: cmd
+        working-directory: local
+        run: |
+          @echo on
+          call "Installer\buildVariables.cmd" build_qt6
+          echo qt6_version=%qt6_version% >> %GITHUB_ENV%
+          echo qt_version=%qt6_version% >> %GITHUB_ENV%
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      # ---- Sandboxie Core（驱动 + DLL + 服务）----
+      - name: Build Sandboxie x86 (DLLs & svc)
+        shell: cmd
+        working-directory: local
+        run: msbuild /t:build Sandboxie\SandboxDll.sln /p:Configuration="%CFG%" /p:Platform=Win32 -maxcpucount:8
+
+      - name: Build Sandboxie x64 (all)
+        shell: cmd
+        working-directory: local
+        run: msbuild /t:build Sandboxie\Sandbox.sln /p:Configuration="%CFG%" /p:Platform=x64 -maxcpucount:8
+
+      - name: Build Sandboxie x64 (driver .sys)
+        shell: cmd
+        working-directory: local
+        run: msbuild /t:build Sandboxie\SandboxDrv.sln /p:Configuration="%CFG%" /p:Platform=x64 -maxcpucount:8
+
+      # ---- Qt 6.8.4（自定义 Win7 构建，公开 release 下载）----
+      - name: Install Qt6 x64
+        shell: cmd
+        working-directory: local
+        run: SandboxiePlus\install_qt.cmd x64
+
+      - name: Cache jom archive
+        uses: actions/cache@v6.1.0
+        with:
+          path: local/jom_1_1_4.zip
+          key: jom-1.1.4-${{ runner.os }}
+          restore-keys: |
+            jom-1.1.4-
+            jom-
+          fail-on-cache-miss: false
+
+      - name: Install jom
+        shell: cmd
+        working-directory: local
+        run: SandboxiePlus\install_jom.cmd
+
+      # ---- Sandboxie Plus ----
+      - name: Build Sandboxie-Plus x64
+        shell: cmd
+        working-directory: local
+        run: SandboxiePlus\qmake_plus.cmd x64 build_qt6
+
+      - name: Build SbieShell x64
+        shell: cmd
+        working-directory: local
+        run: msbuild /t:restore,build -p:RestorePackagesConfig=true SandboxiePlus\SbieShell\SbieShell.sln /p:Configuration="Release" /p:Platform=x64
+
+      # ---- Tools ----
+      - name: Build Sandboxie-Tools x64
+        shell: cmd
+        working-directory: local
+        run: msbuild /t:build SandboxieTools\SandboxieTools.sln /p:Configuration="Release" /p:Platform=x64 -maxcpucount:8
+
+      # ---- 合并与打包 ----
+      - name: Add missing languages for Qt6
+        shell: cmd
+        working-directory: local
+        run: Installer\fix_qt5_languages.cmd x64 build_qt6
+
+      - name: Get OpenSSL binaries
+        shell: cmd
+        working-directory: local
+        run: Installer\get_openssl.cmd
+
+      - name: Get 7-Zip binaries
+        shell: cmd
+        working-directory: local
+        run: Installer\get_7zip.cmd
+
+      - name: Merge build
+        shell: cmd
+        working-directory: local
+        run: Installer\copy_build.cmd x64 build_qt6
+
+      - name: Collect installer assets
+        shell: cmd
+        working-directory: local
+        run: Installer\get_assets.cmd
+
+      # ---- 产物回传 ----
+      - name: Upload Sandboxie x64
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Sandboxie_x64_${{ inputs.configuration || 'SbieRelease' }}_${{ github.run_number }}
+          path: |
+            local/Installer/SbiePlus_x64/*
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Build summary
+        shell: cmd
+        run: |
+          echo ### Cloud build OK >> %GITHUB_STEP_SUMMARY%
+          echo Config: %CFG% >> %GITHUB_STEP_SUMMARY%
+          echo Run: #${{ github.run_number }} >> %GITHUB_STEP_SUMMARY%
