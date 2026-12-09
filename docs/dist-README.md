@@ -1,6 +1,6 @@
-﻿# Sandboxie Local Build 1.19.1
+﻿# LoginBox 1.19.1
 
-本机自用的 Sandboxie-Plus 改造版：**内核与 UI 沿用官方 1.19.1 源码，CLI 与 MCP 用 Rust 重写**。
+本机自用的隔离运行环境：**内核与 UI 基于 1.19.1 基线，CLI 与 MCP 用 Rust 重写**。
 无任何联网、无证书授权、无付费箱类型。
 
 ---
