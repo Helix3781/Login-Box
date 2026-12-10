@@ -69,7 +69,7 @@ int main(int argc, char *argv[])
 		}
 	}
 	// use a shared setting location when used in a business environment for easier administration
-	theConf = new CSettings(ConfDir, "Sandboxie-Plus", "Xanasoft");
+	theConf = new CSettings(ConfDir, "Sandboxie-Plus", "Xanasoft"); // ini 基名保持兼容，勿随品牌改
 
 
 
@@ -232,7 +232,7 @@ int main(int argc, char *argv[])
 	}
 	
 	if (IsBoxed) {
-		QMessageBox::critical(NULL, "Sandboxie-Plus", CSandMan::tr("Sandboxie Manager can not be run sandboxed!"));
+		QMessageBox::critical(NULL, "LoginBox", CSandMan::tr("Sandboxie Manager can not be run sandboxed!"));
 		return -1;
 	}
 
