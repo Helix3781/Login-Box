@@ -572,7 +572,7 @@ void COptionsWindow::CloseAccessEdit(QTreeWidgetItem* pItem, bool bSave)
 		{
  			if (theConf->GetInt("Options/WarnOpenCOM", -1) == -1) {
 				bool State = false;
-				if (CCheckableMessageBox::question(this, "Sandboxie-Plus", tr("Opening all IPC access also opens COM access, do you still want to restrict COM to the sandbox?")
+				if (CCheckableMessageBox::question(this, "LoginBox", tr("Opening all IPC access also opens COM access, do you still want to restrict COM to the sandbox?")
 				 , tr("Don't ask in future"), &State, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes) == QDialogButtonBox::Yes)
 					SetTemplate("BoxedCOM", true); // Normal overrides Open even without rule specificity :D
 				if (State)
@@ -582,7 +582,7 @@ void COptionsWindow::CloseAccessEdit(QTreeWidgetItem* pItem, bool bSave)
 
 		if (pItem->data(0, Qt::UserRole).toInt() == eWnd && Mode == eOpen && Path == "#" && !Program.isEmpty())
 		{
-			QMessageBox::warning(this, "Sandboxie-Plus", tr("'OpenWinClass=program.exe,#' is not supported, use 'NoRenameWinClass=program.exe,*' instead"));
+			QMessageBox::warning(this, "LoginBox", tr("'OpenWinClass=program.exe,#' is not supported, use 'NoRenameWinClass=program.exe,*' instead"));
 			Mode = eNoRename;
 			Path = "*";
 		}
