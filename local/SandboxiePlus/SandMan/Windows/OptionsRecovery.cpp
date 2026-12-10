@@ -149,7 +149,7 @@ void COptionsWindow::OnAddRecIgnore()
 
 void COptionsWindow::OnAddRecIgnoreExt()
 {
-	QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a file extension to be excluded"), QLineEdit::Normal);
+	QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter a file extension to be excluded"), QLineEdit::Normal);
 	if (Value.isEmpty())
 		return;
 
