@@ -12,6 +12,7 @@
 #include "../QSbieAPI/Sandboxie/SbieTemplates.h"
 #include "Windows/SettingsWindow.h"
 #include "Windows/RecoveryWindow.h"
+#include "Windows/AccountManagerWindow.h"
 #include <QtConcurrent>
 #include "../MiscHelpers/Common/SettingsWidgets.h"
 #include "Windows/OptionsWindow.h"
@@ -976,6 +977,8 @@ void CSandMan::CreateMenus(bool bAdvanced)
 		m_pEnableMonitoring->setCheckable(true);
 	if (!bAdvanced)
 		m_pMenuView->addAction(CSandMan::GetIcon("Recover"), tr("Recovery Log"), this, SLOT(OnRecoveryLog()));
+
+		m_pMenuView->addAction(CSandMan::GetIcon("Users"), tr("账号管理"), this, SLOT(OnAccountManager()));
 
 
 	m_pMenuOptions = m_pMenuBar->addMenu(tr("&Options"));
@@ -4751,6 +4754,18 @@ void CSandMan::OnRefresh()
 		if (theConf->GetBool("Options/ScanStartMenu", true))
 			pBox.objectCast<CSandBoxPlus>()->ScanStartMenu();
 	}
+}
+
+void CSandMan::OnAccountManager()
+{
+	// 取当前选中的箱子名（仅一个时），取不到则传空串由窗口自行处理
+	QString BoxName;
+	if (m_pBoxView) {
+		QList<CSandBoxPtr> Boxes = m_pBoxView->GetSelectedBoxes();
+		if (Boxes.count() == 1)
+			BoxName = Boxes.first()->GetName();
+	}
+	CAccountManagerWindow::ShowAccountManager(BoxName, this);
 }
 
 void CSandMan::OnCleanUp()
