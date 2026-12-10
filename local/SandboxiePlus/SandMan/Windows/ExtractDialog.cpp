@@ -58,7 +58,7 @@ void CExtractDialog::OnAccept()
 {
 	CSandBoxPtr pBox = theAPI->GetBoxByName(ui.txtName->text());
 	if (!pBox.isNull()) {
-		QMessageBox::warning(this, "Sandboxie-Plus", tr("This name is already in use, please select an alternative box name"));
+		QMessageBox::warning(this, "LoginBox", tr("This name is already in use, please select an alternative box name"));
 		return;
 	}
 
