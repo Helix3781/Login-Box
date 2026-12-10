@@ -109,6 +109,7 @@ private slots:
 	void						ExecuteAutorun(const CSandBoxPtr& Box);
 	void						OnSandBoxAction(QAction* pAction);
 	void						OnSandBoxAction(QAction* pAction, const QList<CSandBoxPtr>& SandBoxes);
+	void						OnBoxAccountManager();
 	void						OnProcessAction();
 	void						OnProcessAction(QAction* pAction, const QList<CBoxedProcessPtr>& Processes);
 
@@ -220,6 +221,7 @@ private:
 	QAction*				m_pMenuPresetsForce;
 	QAction*				m_pMenuOptions;
 	QAction*				m_pMenuSnapshots;
+	QAction*				m_pMenuAccountMgr;
 	QAction*				m_pMenuEmptyBox;
 	QMenu*					m_pMenuContent;
 	QAction*				m_pMenuExplore;
