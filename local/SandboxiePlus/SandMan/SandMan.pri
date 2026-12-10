@@ -31,6 +31,8 @@ HEADERS += ./stdafx.h \
     ./Windows/RecoveryWindow.h \
     ./Windows/PopUpWindow.h \
     ./Windows/SnapshotsWindow.h \
+    ./Windows/AccountBridge.h \
+    ./Windows/AccountManagerWindow.h \
     ./Windows/SettingsWindow.h \
     ./Windows/BorderFontDialog.h \
     ./Windows/OptionsWindow.h \
@@ -115,6 +117,8 @@ SOURCES += ./main.cpp \
     ./Windows/RecoveryWindow.cpp \
     ./Windows/SettingsWindow.cpp \
     ./Windows/SnapshotsWindow.cpp \
+    ./Windows/AccountBridge.cpp \
+    ./Windows/AccountManagerWindow.cpp \
     ./Windows/SelectBoxWindow.cpp \
     ./Windows/ShellBoxSelector.cpp \
     ./Windows/SupportDialog.cpp \
