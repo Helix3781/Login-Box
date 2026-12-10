@@ -938,7 +938,7 @@ void COptionsWindow::SaveDnsFilter()
 
 void COptionsWindow::OnAddDnsFilter()
 {
-	QString Domain = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a domain to be filtered"));
+	QString Domain = QInputDialog::getText(this, "LoginBox", tr("Please enter a domain to be filtered"));
 	if (Domain.isEmpty())
 		return;
 	AddDnsFilter("", Domain);
