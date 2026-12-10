@@ -111,6 +111,11 @@ QJsonObject CAccountBridge::RunSync(const QStringList& Args, QString* Error, con
 	return ParseJsonOutput(StdOut, pError);
 }
 
+QJsonObject CAccountBridge::RunJson(const QStringList& Args, QString* Error)
+{
+	return RunSync(Args, Error);
+}
+
 void CAccountBridge::Run(const QStringList& Args, const QString& Password)
 {
 	QString Exe = FindSbieBoxExe();
