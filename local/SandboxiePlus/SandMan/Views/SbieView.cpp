@@ -1151,7 +1151,7 @@ void CSbieView::OnGroupAction(QAction* Action)
 		
 		QString OldValue = List.first();
 
-		QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a new name for the Group."), QLineEdit::Normal, OldValue);
+		QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter a new name for the Group."), QLineEdit::Normal, OldValue);
 		if (Value.isEmpty() || Value == OldValue)
 			return;
 		if (!TestNameAndWarn(Value))
@@ -1163,7 +1163,7 @@ void CSbieView::OnGroupAction(QAction* Action)
 	}
 	else if (Action == m_pDelGroupe)
 	{
-		if (QMessageBox("Sandboxie-Plus", tr("Do you really want to remove the selected group(s)?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
+		if (QMessageBox("LoginBox", tr("Do you really want to remove the selected group(s)?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
 			return;
 
 		QStringList SelectedGroups = GetSelectedGroups();
@@ -1229,7 +1229,7 @@ void CSbieView::OnGroupAction(QAction* Action)
 		else if (Action == m_pMenuMoveDown)
 			Offset = 1;
 		else
-			Offset = QInputDialog::getInt(this, "Sandboxie-Plus", tr("Move entries by (negative values move up, positive values move down):"), 0);
+			Offset = QInputDialog::getInt(this, "LoginBox", tr("Move entries by (negative values move up, positive values move down):"), 0);
 		if (Offset == 0)
 			return;
 
@@ -1336,7 +1336,7 @@ void CSbieView::OnMoveTo(const QString& Group)
 	foreach(const QString& Name, GetSelectedGroups(true))
 	{
 		if (Name == Group || IsParentOf(Name, Group)) {
-			QMessageBox("Sandboxie-Plus", tr("A group can not be its own parent."), QMessageBox::Critical, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
+			QMessageBox("LoginBox", tr("A group can not be its own parent."), QMessageBox::Critical, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
 			continue;
 		}
 
@@ -1419,7 +1419,7 @@ void CSbieView::AddNewBoxAction()
 
 QString CSbieView::AddNewGroup()
 {
-	QString Name = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a new group name"), QLineEdit::Normal);
+	QString Name = QInputDialog::getText(this, "LoginBox", tr("Please enter a new group name"), QLineEdit::Normal);
 	if (Name.isEmpty() || m_Groups.contains(Name))
 		return "";
 	if (!TestNameAndWarn(Name))
@@ -1449,17 +1449,17 @@ bool CSbieView::TestNameAndWarn(const QString& Name)
 {
 	if (Name.contains(QRegularExpression("[,()\r\n\t]")))
 	{
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("The Sandbox name and Box Group name cannot use the ',()' symbol or control characters."));
+		QMessageBox::critical(this, "LoginBox", tr("The Sandbox name and Box Group name cannot use the ',()' symbol or control characters."));
 		return false;
 	}
 
 	if (m_Groups.contains(Name)) {
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("This name is already used for a Box Group."));
+		QMessageBox::critical(this, "LoginBox", tr("This name is already used for a Box Group."));
 		return false;
 	}
 
 	if (!theAPI->GetBoxByName(QString(Name).replace(" ", "_")).isNull()) {
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("This name is already used for a Sandbox."));
+		QMessageBox::critical(this, "LoginBox", tr("This name is already used for a Sandbox."));
 		return false;
 	}
 
@@ -1577,7 +1577,7 @@ void CSbieView::ExecuteAutorun(const CSandBoxPtr& Box)
 	}
 
 	Text += "\n\n";
-	Text += SbieView__L("\xe5\xa6\x82\xe6\x9e\x9c\xe7\x82\xb9\xe4\xba\x86\xe6\xb2\xa1\xe6\x9c\x89\xe4\xbb\xbb\xe4\xbd\x95\xe7\xa8\x8b\xe5\xba\x8f\xe5\x87\xba\xe7\x8e\xb0\xef\xbc\x8c\xe8\xaf\xb4\xe6\x98\x8e\xe8\xbf\x99\xe4\xb8\xaa\xe6\xb2\x99\xe7\x9b\x92\xe9\x87\x8c\xe7\xa1\xae\xe5\xae\x9e\xe6\xb2\xa1\xe6\x9c\x89\xe5\x90\xaf\xe5\x8a\xa8\xe9\xa1\xb9\xe3\x80\x82\xe6\x83\xb3\xe8\xae\xa9\xe7\xa8\x8b\xe5\xba\x8f\xe8\x87\xaa\xe5\x8a\xa8\xe8\xb5\xb7\xe6\x9d\xa5\xef\xbc\x8c\xe5\x8f\xaf\xe4\xbb\xa5\xef\xbc\x9a\xe2\x91\xa0\xe6\x8a\x8a\xe5\xbf\xab\xe6\x8d\xb7\xe6\x96\xb9\xe5\xbc\x8f\xe6\x94\xbe\xe8\xbf\x9b\xe6\xb2\x99\xe7\x9b\x92\xe5\x86\x85\xe7\x9a\x84\xe3\x80\x8c\xe5\x90\xaf\xe5\x8a\xa8\xe3\x80\x8d\xe6\x96\x87\xe4\xbb\xb6\xe5\xa4\xb9\xef\xbc\x9b\xe2\x91\xa1\xe5\x9c\xa8\xe6\xb2\x99\xe7\x9b\x92\xe9\x80\x89\xe9\xa1\xb9\xe2\x86\x92\xe9\xab\x98\xe7\xba\xa7\xe2\x86\x92\xe8\xa7\xa6\xe5\x8f\x91\xe5\x99\xa8\xe9\x87\x8c\xe6\xb7\xbb\xe5\x8a\xa0 AutoExec\xef\xbc\x88\xe5\x88\x9d\xe5\xa7\x8b\xe5\x8c\x96\xe6\x97\xb6\xef\xbc\x89\xe6\x88\x96 StartProgram\xef\xbc\x88\xe6\xaf\x8f\xe6\xac\xa1\xe5\x90\xaf\xe5\x8a\xa8\xe6\xb2\x99\xe7\x9b\x92\xe6\x97\xb6\xef\xbc\x89\xef\xbc\x9b\xe2\x91\xa2\xe6\x83\xb3\xe8\xae\xa9\xe6\x95\xb4\xe4\xb8\xaa\xe6\xb2\x99\xe7\x9b\x92\xe9\x9a\x8f\xe7\xb3\xbb\xe7\xbb\x9f\xe5\xbc\x80\xe6\x9c\xba\xe8\x87\xaa\xe5\x8a\xa8\xef\xbc\x8c\xe7\x94\xa8 sbie-box autostart %1 on\xe3\x80\x82").arg(BoxName);
+	Text += SbieView__L("\xe5\xa6\x82\xe6\x9e\x9c\xe7\x82\xb9\xe4\xba\x86\xe6\xb2\xa1\xe6\x9c\x89\xe4\xbb\xbb\xe4\xbd\x95\xe7\xa8\x8b\xe5\xba\x8f\xe5\x87\xba\xe7\x8e\xb0\xef\xbc\x8c\xe8\xaf\xb4\xe6\x98\x8e\xe8\xbf\x99\xe4\xb8\xaa\xe6\xb2\x99\xe7\x9b\x92\xe9\x87\x8c\xe7\xa1\xae\xe5\xae\x9e\xe6\xb2\xa1\xe6\x9c\x89\xe5\x90\xaf\xe5\x8a\xa8\xe9\xa1\xb9\xe3\x80\x82\xe6\x83\xb3\xe8\xae\xa9\xe7\xa8\x8b\xe5\xba\x8f\xe8\x87\xaa\xe5\x8a\xa8\xe8\xb5\xb7\xe6\x9d\xa5\xef\xbc\x8c\xe5\x8f\xaf\xe4\xbb\xa5\xef\xbc\x9a\xe2\x91\xa0\xe6\x8a\x8a\xe5\xbf\xab\xe6\x8d\xb7\xe6\x96\xb9\xe5\xbc\x8f\xe6\x94\xbe\xe8\xbf\x9b\xe6\xb2\x99\xe7\x9b\x92\xe5\x86\x85\xe7\x9a\x84\xe3\x80\x8c\xe5\x90\xaf\xe5\x8a\xa8\xe3\x80\x8d\xe6\x96\x87\xe4\xbb\xb6\xe5\xa4\xb9\xef\xbc\x9b\xe2\x91\xa1\xe5\x9c\xa8\xe6\xb2\x99\xe7\x9b\x92\xe9\x80\x89\xe9\xa1\xb9\xe2\x86\x92\xe9\xab\x98\xe7\xba\xa7\xe2\x86\x92\xe8\xa7\xa6\xe5\x8f\x91\xe5\x99\xa8\xe9\x87\x8c\xe6\xb7\xbb\xe5\x8a\xa0 AutoExec\xef\xbc\x88\xe5\x88\x9d\xe5\xa7\x8b\xe5\x8c\x96\xe6\x97\xb6\xef\xbc\x89\xe6\x88\x96 StartProgram\xef\xbc\x88\xe6\xaf\x8f\xe6\xac\xa1\xe5\x90\xaf\xe5\x8a\xa8\xe6\xb2\x99\xe7\x9b\x92\xe6\x97\xb6\xef\xbc\x89\xef\xbc\x9b\xe2\x91\xa2\xe6\x83\xb3\xe8\xae\xa9\xe6\x95\xb4\xe4\xb8\xaa\xe6\xb2\x99\xe7\x9b\x92\xe9\x9a\x8f\xe7\xb3\xbb\xe7\xbb\x9f\xe5\xbc\x80\xe6\x9c\xba\xe8\x87\xaa\xe5\x8a\xa8\xef\xbc\x8c\xe7\x94\xa8 loginbox autostart %1 on\xe3\x80\x82").arg(BoxName);
 
 	if (QMessageBox::question(this, SbieView__L("\xe6\x89\xa7\xe8\xa1\x8c\xe8\x87\xaa\xe5\x8a\xa8\xe8\xbf\x90\xe8\xa1\x8c\xe9\xa1\xb9\xe7\x9b\xae"), Text,
 							  QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes)
@@ -1779,7 +1779,7 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 		if (theConf->GetInt("Options/ViewMode", 1) != 1 && theConf->GetBool("Options/BoxedExplorerInfo", true))
 		{
 			bool State = false;
-			CCheckableMessageBox::question(this, "Sandboxie-Plus",
+			CCheckableMessageBox::question(this, "LoginBox",
 				theAPI->GetSbieMsgStr(0x00000DCDL, theGUI->m_LanguageId) // MSG_3533
 				, tr("Don't show this message again."), &State, QDialogButtonBox::Ok, QDialogButtonBox::Ok, QMessageBox::Information);
 
@@ -1848,14 +1848,14 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 	else if (Action == m_pMenuExplore)
 	{
 		if (SandBoxes.first()->IsEmpty()) {
-			QMessageBox("Sandboxie-Plus", tr("This Sandbox is empty."), QMessageBox::Information, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
+			QMessageBox("LoginBox", tr("This Sandbox is empty."), QMessageBox::Information, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
 			return;
 		}
 
 		if (theConf->GetInt("Options/ViewMode", 1) != 1 && theConf->GetBool("Options/ExplorerInfo", true))
 		{
 			bool State = false;
-			CCheckableMessageBox::question(this, "Sandboxie-Plus",
+			CCheckableMessageBox::question(this, "LoginBox",
 				theAPI->GetSbieMsgStr(0x00000DCEL, theGUI->m_LanguageId) // MSG_3534
 				, tr("Don't show this message again."), &State, QDialogButtonBox::Ok, QDialogButtonBox::Ok, QMessageBox::Information);
 
@@ -1868,14 +1868,14 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 	else if (Action == m_pMenuRegEdit)
 	{
 		if (SandBoxes.first()->IsEmpty()) {
-			QMessageBox("Sandboxie-Plus", tr("This Sandbox is empty."), QMessageBox::Information, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
+			QMessageBox("LoginBox", tr("This Sandbox is empty."), QMessageBox::Information, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
 			return;
 		}
 
  		if (theConf->GetInt("Options/WarnOpenRegistry", -1) == -1)
 		{
 			bool State = false;
-			if (CCheckableMessageBox::question(this, "Sandboxie-Plus", tr("WARNING: The opened registry editor is not sandboxed, please be careful and only do changes to the preselected sandbox locations.")
+			if (CCheckableMessageBox::question(this, "LoginBox", tr("WARNING: The opened registry editor is not sandboxed, please be careful and only do changes to the preselected sandbox locations.")
 			  , tr("Don't show this warning in future"), &State, QDialogButtonBox::Ok | QDialogButtonBox::Cancel, QDialogButtonBox::Yes, QMessageBox::Information) != QDialogButtonBox::Ok)
 				return;
 
@@ -1922,7 +1922,7 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 		bool sourceAliasActive = !sourceAlias.isEmpty() && pSrcBox->GetText("BoxAliasDisabled").isEmpty();
 
 		QString OldValue = pSrcBox->GetName().replace("_", " ");
-		QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a new name for the duplicated Sandbox."), QLineEdit::Normal, tr("%1 Copy").arg(OldValue));
+		QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter a new name for the duplicated Sandbox."), QLineEdit::Normal, tr("%1 Copy").arg(OldValue));
 		if (Value.isEmpty() || Value == OldValue)
 			return;
 		
@@ -2042,7 +2042,7 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 						"Wait for it to finish before saving.").arg(Draft.SavedName);
 			}
 			if (!Reason.isEmpty()) {
-				QMessageBox::warning(this, "Sandboxie-Plus", Reason + "\n\n"
+				QMessageBox::warning(this, "LoginBox", Reason + "\n\n"
 					+ tr("Changes already saved are kept. Unsaved edits remain as drafts."));
 				return false;
 			}
@@ -2055,7 +2055,7 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 			if (NewName.compare(Draft.SavedName, Qt::CaseInsensitive) != 0) {
 				auto pBoxEx = Draft.Box.objectCast<CSandBoxPlus>();
 				if (!pBoxEx->GetMountRoot().isEmpty()) {
-					QMessageBox::warning(this, "Sandboxie-Plus",
+					QMessageBox::warning(this, "LoginBox",
 						tr("Unmount sandbox %1 before renaming it.").arg(Draft.SavedName));
 					return false;
 				}
@@ -2160,7 +2160,7 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 					break;
 				}
 				if (NewNames.contains(NewName.toLower())) {
-					QMessageBox::warning(this, "Sandboxie-Plus",
+					QMessageBox::warning(this, "LoginBox",
 						tr("More than one draft uses the sandbox name %1. Choose different names.").arg(NewName));
 					i = j;
 					Ready = false;
@@ -2202,7 +2202,7 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 	{
 		QString message = tr("Do you really want to remove the following sandbox(es)?<br /><br />%1<br /><br />Warning: The box content will also be deleted!")
 			.arg(RenderSandboxNameList_(SandBoxes));
-		if (QMessageBox("Sandboxie-Plus", message, QMessageBox::Warning, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
+		if (QMessageBox("LoginBox", message, QMessageBox::Warning, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
 			return;
 
 		bool bChanged = false;
@@ -2255,7 +2255,7 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 		if (SandBoxes.count() == 1)
 		{
 			if (SandBoxes.first()->IsEmpty()) {
-				QMessageBox("Sandboxie-Plus", tr("This Sandbox is already empty."), QMessageBox::Information, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
+				QMessageBox("LoginBox", tr("This Sandbox is already empty."), QMessageBox::Information, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
 				return;
 			}
 
@@ -2271,11 +2271,11 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 					.arg(RenderSandboxNameList_(SandBoxes));
 				
 				if (SandBoxes.first()->HasSnapshots()) {
-					if (CCheckableMessageBox::question(this, "Sandboxie-Plus", message
+					if (CCheckableMessageBox::question(this, "LoginBox", message
 						, tr("Also delete all Snapshots"), &DeleteSnapshots, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes) != QDialogButtonBox::Yes)
 						return;
 				} else {
-					if (QMessageBox::question(this, "Sandboxie-Plus", message , QMessageBox::Yes, QMessageBox::No) != QMessageBox::Yes)
+					if (QMessageBox::question(this, "LoginBox", message , QMessageBox::Yes, QMessageBox::No) != QMessageBox::Yes)
 						return;
 				}
 			}
@@ -2294,11 +2294,11 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
 			}
 
 			if (HashSnapshots) {
-				if (CCheckableMessageBox::question(this, "Sandboxie-Plus", message
+				if (CCheckableMessageBox::question(this, "LoginBox", message
 					, tr("Also delete all Snapshots"), &DeleteSnapshots, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes) != QDialogButtonBox::Yes)
 					return;
 			} else {
-				if (QMessageBox::question(this, "Sandboxie-Plus", message , QMessageBox::Yes, QMessageBox::No) != QMessageBox::Yes)
+				if (QMessageBox::question(this, "LoginBox", message , QMessageBox::Yes, QMessageBox::No) != QMessageBox::Yes)
 					return;
 			}
 		}
@@ -2316,7 +2316,7 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
  		if (theConf->GetInt("Options/WarnTerminate", -1) == -1)
 		{
 			bool State = false;
-			if(CCheckableMessageBox::question(this, "Sandboxie-Plus",  tr("Do you want to terminate all processes in the selected sandbox(es)?")
+			if(CCheckableMessageBox::question(this, "LoginBox",  tr("Do you want to terminate all processes in the selected sandbox(es)?")
 				, tr("Terminate without asking"), &State, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes) != QDialogButtonBox::Yes)
 				return;
 
@@ -2340,7 +2340,7 @@ void CSbieView::OnSandBoxAction(QAction* Action, const QList<CSandBoxPtr>& SandB
  		if (theConf->GetInt("Options/InfoMkLink", -1) == -1)
 		{
 			bool State = false;
-			CCheckableMessageBox::question(this, "Sandboxie-Plus", tr("The Sandboxie Start Menu will now be displayed. Select an application from the menu, and Sandboxie will create a new "
+			CCheckableMessageBox::question(this, "LoginBox", tr("The Sandboxie Start Menu will now be displayed. Select an application from the menu, and Sandboxie will create a new "
 				"shortcut icon on your real desktop, which you can use to invoke the selected application under the supervision of Sandboxie.")
 				, tr("Don't show this message again."), &State, QDialogButtonBox::Ok, QDialogButtonBox::Ok, QMessageBox::Information);
 			if (State)
@@ -2420,7 +2420,7 @@ void CSbieView::OnProcessAction(QAction* Action, const QList<CBoxedProcessPtr>& 
 				return;
 
 			bool State = false;
-			if(CCheckableMessageBox::question(this, "Sandboxie-Plus", tr("Do you want to terminate %1?").arg(Processes.count() == 1 ? Processes[0]->GetProcessName() : tr("the selected processes"))
+			if(CCheckableMessageBox::question(this, "LoginBox", tr("Do you want to terminate %1?").arg(Processes.count() == 1 ? Processes[0]->GetProcessName() : tr("the selected processes"))
 				, tr("Terminate without asking"), &State, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes) != QDialogButtonBox::Yes)
 				return;
 
@@ -2479,7 +2479,7 @@ void CSbieView::OnProcessAction(QAction* Action, const QList<CBoxedProcessPtr>& 
 		{
 			if (!pProcess.objectCast<CSbieProcess>()->GetBox()->IsINetBlocked())
 			{
-				if (QMessageBox("Sandboxie-Plus", tr("This box does not have Internet restrictions in place, do you want to enable them?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
+				if (QMessageBox("LoginBox", tr("This box does not have Internet restrictions in place, do you want to enable them?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
 					return;
 				pProcess.objectCast<CSbieProcess>()->GetBox()->SetINetBlock(true);
 			}
@@ -2520,7 +2520,7 @@ void CSbieView::ShowOptions(const CSandBoxPtr& pBox)
 void CSbieView::ShowBrowse(const CSandBoxPtr& pBox)
 {
 	if (pBox->IsEmpty()) {
-		QMessageBox("Sandboxie-Plus", tr("This Sandbox is empty."), QMessageBox::Information, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
+		QMessageBox("LoginBox", tr("This Sandbox is empty."), QMessageBox::Information, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
 		return;
 	}
 
@@ -2571,7 +2571,7 @@ void CSbieView::OnDoubleClicked(const CSandBoxPtr &pBox)
 
 	if (!pBox->IsEnabled())
 	{
-		if (QMessageBox("Sandboxie-Plus", tr("This sandbox is currently disabled or restricted to specific groups or users. Would you like to allow access for everyone?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() == QMessageBox::Yes)
+		if (QMessageBox("LoginBox", tr("This sandbox is currently disabled or restricted to specific groups or users. Would you like to allow access for everyone?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() == QMessageBox::Yes)
 			pBox->SetText("Enabled", "y");// Fix #3999
 	}
 	
