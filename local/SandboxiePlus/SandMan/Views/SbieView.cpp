@@ -25,6 +25,7 @@ static inline QString SbieView__L(const char* Utf8) { return QString::fromUtf8(U
 #include "../Windows/BoxImageWindow.h"
 #include "../MiscHelpers/Archive/Archive.h"
 #include "../Windows/SettingsWindow.h"
+#include "../Windows/AccountManagerWindow.h"
 #include "../Windows/CompressDialog.h"
 #include "../Windows/ExtractDialog.h"
 #include "../Windows/RenameSandboxDialog.h"
@@ -245,6 +246,7 @@ void CSbieView::CreateMenu()
 		m_pMenuExplore = m_pMenuContent->addAction(CSandMan::GetIcon("Explore"), tr("Explore Content"), this, SLOT(OnSandBoxAction()));
 		m_pMenuRegEdit = m_pMenuContent->addAction(CSandMan::GetIcon("RegEdit"), tr("Open Registry"), this, SLOT(OnSandBoxAction()));
 	m_pMenuSnapshots = m_pMenuBox->addAction(CSandMan::GetIcon("Snapshots"), tr("Snapshots Manager"), this, SLOT(OnSandBoxAction()));
+	m_pMenuAccountMgr = m_pMenuBox->addAction(CSandMan::GetIcon("Users"), SbieView__L("\xe8\xb4\xa6\xe5\x8f\xb7\xe7\xae\xa1\xe7\x90\x86"), this, SLOT(OnBoxAccountManager()));
 	m_pMenuBox->addSeparator();
 	m_pMenuOptions = m_pMenuBox->addAction(CSandMan::GetIcon("Options"), tr("Sandbox Options"), this, SLOT(OnSandBoxAction()));
 	QFont f = m_pMenuOptions->font();
@@ -1709,6 +1711,13 @@ void CSbieView::ImportProgram(const CSandBoxPtr& Box)
 void CSbieView::OnSandBoxAction()
 {
 	OnSandBoxAction(qobject_cast<QAction*>(sender()), m_CurSandBoxes);
+}
+
+void CSbieView::OnBoxAccountManager()
+{
+	if (m_CurSandBoxes.isEmpty())
+		return;
+	CAccountManagerWindow::ShowAccountManager(m_CurSandBoxes.first()->GetName(), this);
 }
 
 void CSbieView::OnSandBoxAction(QAction* pAction)
