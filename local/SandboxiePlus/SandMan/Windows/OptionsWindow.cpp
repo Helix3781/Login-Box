@@ -1310,7 +1310,7 @@ void COptionsWindow::SaveConfig()
 bool COptionsWindow::apply()
 {
 	if (m_pBox->GetText("Enabled").isEmpty() && !(m_Template && m_pBox->GetName().mid(9, 6).compare("Local_", Qt::CaseInsensitive) == 0)) {
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("This sandbox has been deleted hence configuration can not be saved."));
+		QMessageBox::critical(this, "LoginBox", tr("This sandbox has been deleted hence configuration can not be saved."));
 		return false;
 	}
 
@@ -1380,7 +1380,7 @@ void COptionsWindow::reject()
 	 || m_RecoveryChanged
 	 || m_AdvancedChanged)
 	{
-		if (QMessageBox("Sandboxie-Plus", tr("Some changes haven't been saved yet, do you really want to close this options window?")
+		if (QMessageBox("LoginBox", tr("Some changes haven't been saved yet, do you really want to close this options window?")
 		, QMessageBox::Warning, QMessageBox::Yes | QMessageBox::Default, QMessageBox::No | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
 			return;
 	}
