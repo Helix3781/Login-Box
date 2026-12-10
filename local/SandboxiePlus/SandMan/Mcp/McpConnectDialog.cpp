@@ -175,14 +175,14 @@ void CMcpConnectDialog::OnConfigure()
 
 	QString Error, Backup;
 	if (!CMcpClientSetup::WriteConfig(Client, &Error, &Backup)) {
-		QMessageBox::warning(this, "Sandboxie-Plus", Error);
+		QMessageBox::warning(this, "LoginBox", Error);
 		return;
 	}
 
 	QString Message = tr("%1 is configured. Restart it if it is running, so it picks up the change.").arg(Client.Name);
 	if (!Backup.isEmpty())
 		Message += tr("\n\nThe previous configuration was kept as:\n%1").arg(Backup);
-	QMessageBox::information(this, "Sandboxie-Plus", Message);
+	QMessageBox::information(this, "LoginBox", Message);
 
 	theGUI->OnLogMessage(tr("MCP: wrote the agent configuration for %1").arg(Client.Name));
 	Refresh();
@@ -201,7 +201,7 @@ void CMcpConnectDialog::OnLaunch()
 
 	QString Error, Folder;
 	if (!CMcpClientSetup::LaunchClaudeCode(&Error, &Folder)) {
-		QMessageBox::warning(this, "Sandboxie-Plus", Error);
+		QMessageBox::warning(this, "LoginBox", Error);
 		Refresh();
 		return;
 	}
@@ -230,7 +230,7 @@ void CMcpConnectDialog::OnToggleServer()
 void CMcpConnectDialog::OnForgetRemembered()
 {
 	const QStringList Remembered = CMcpClients::GetRemembered();
-	if (QMessageBox::question(this, "Sandboxie-Plus",
+	if (QMessageBox::question(this, "LoginBox",
 			tr("Forget these programs? Each will have to be authorised with a code again.\n\n%1")
 				.arg(Remembered.join("\n")),
 			QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
