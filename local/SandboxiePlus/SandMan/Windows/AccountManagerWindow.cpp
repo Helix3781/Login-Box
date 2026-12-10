@@ -80,6 +80,12 @@ void CAccountManagerWindow::BuildLayout()
 
 	m_pTabs = new QTabWidget(this);
 
+	m_pSnapTree = new QTreeWidget(m_pTabs);
+	m_pSnapTree->setAlternatingRowColors(true);
+	m_pSnapTree->setHeaderLabels(QStringList()
+		<< "快照" << "账号" << "手机号" << "Hash" << "文件数" << "大小" << "状态");
+	m_pTabs->addTab(m_pSnapTree, "快照账号");
+
 	m_pAccountTree = new QTreeWidget(m_pTabs);
 	m_pAccountTree->setRootIsDecorated(false);
 	m_pAccountTree->setAlternatingRowColors(true);
@@ -95,6 +101,10 @@ void CAccountManagerWindow::BuildLayout()
 	m_pTabs->addTab(m_pPackageTree, "账号包");
 
 	QHBoxLayout* pRow1 = new QHBoxLayout();
+	m_pBtnSaveSnap = new QPushButton("保存选中快照账号为包", this);
+	connect(m_pBtnSaveSnap, &QPushButton::clicked, this, &CAccountManagerWindow::OnSaveSnapshot);
+	pRow1->addWidget(m_pBtnSaveSnap);
+
 	m_pBtnSave = new QPushButton("保存选中账号为包", this);
 	connect(m_pBtnSave, &QPushButton::clicked, this, &CAccountManagerWindow::OnSaveAccount);
 	pRow1->addWidget(m_pBtnSave);
@@ -175,6 +185,121 @@ void CAccountManagerWindow::OnRefresh()
 {
 	LoadPackages();
 	LoadAccounts();
+	LoadSnapshots();
+}
+
+void CAccountManagerWindow::LoadSnapshots()
+{
+	m_pSnapTree->clear();
+
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法读取快照账号。请从箱列表右键选择“账号管理”。", true);
+		return;
+	}
+
+	SetStatus("正在读取快照与各快照内账号...");
+	QJsonObject Result = ExecCommand(QStringList() << "account" << "snapshots" << Box);
+	if (Result.isEmpty())
+		return;
+
+	QString CurrentId = Result["current"].toString();
+	QJsonArray Snaps = Result["snapshots"].toArray();
+	int iAccounts = 0;
+	for (int i = 0; i < Snaps.size(); ++i) {
+		QJsonObject Snap = Snaps[i].toObject();
+
+		QString SnapLabel = Snap["name"].toString();
+		if (Snap["isCurrent"].toBool())
+			SnapLabel += QString("  [当前]");
+		if (Snap["accounts"].toArray().isEmpty())
+			SnapLabel += QString("  （干净基础）");
+
+		QTreeWidgetItem* pSnapItem = new QTreeWidgetItem(m_pSnapTree);
+		pSnapItem->setText(0, SnapLabel);
+		pSnapItem->setData(0, Qt::UserRole, QString("snap:%1").arg(Snap["id"].toString()));
+		QFont SnapFont = pSnapItem->font(0);
+		SnapFont.setBold(true);
+		pSnapItem->setFont(0, SnapFont);
+
+		QJsonArray Accs = Snap["accounts"].toArray();
+		for (int j = 0; j < Accs.size(); ++j) {
+			QJsonObject Acc = Accs[j].toObject();
+			QTreeWidgetItem* pAccItem = new QTreeWidgetItem(pSnapItem);
+			pAccItem->setText(0, QString("  ├ 快照%1").arg(Snap["id"].toString()));
+			pAccItem->setText(1, Acc["displayName"].toString());
+			pAccItem->setText(2, Acc["phone"].toString());
+			pAccItem->setText(3, Acc["hash"].toString().left(8));
+			pAccItem->setText(4, Acc["files"].toString());
+			pAccItem->setText(5, FormatSize64(Acc["bytes"].toVariant().toLongLong()));
+			pAccItem->setText(6, Snap["isCurrent"].toBool() ? "当前所在" : "已封存");
+			// UserRole 存 hash，第二级存快照 id（用于 --snapshot 打包）
+			pAccItem->setData(0, Qt::UserRole, Acc["hash"].toString());
+			pAccItem->setData(0, Qt::UserRole + 1, Snap["id"].toString());
+			iAccounts++;
+		}
+	}
+	m_pSnapTree->expandAll();
+	m_pSnapTree->header()->resizeSections(QHeaderView::ResizeToContents);
+	SetStatus(QString("快照读取完成：%1 个快照，共发现 %2 个账号。").arg(Snaps.size()).arg(iAccounts));
+}
+
+QString CAccountManagerWindow::SelectedSnapshot() const
+{
+	QTreeWidgetItem* pItem = m_pSnapTree->currentItem();
+	if (!pItem)
+		return QString();
+	QString Hash = pItem->data(0, Qt::UserRole).toString();
+	if (Hash.isEmpty() || Hash.startsWith("snap:"))
+		return QString();
+	return pItem->data(0, Qt::UserRole + 1).toString();
+}
+
+void CAccountManagerWindow::OnSaveSnapshot()
+{
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法保存快照账号。", true);
+		return;
+	}
+
+	QTreeWidgetItem* pItem = m_pSnapTree->currentItem();
+	if (!pItem) {
+		SetStatus("请先在“快照账号”页选择一个账号。", true);
+		return;
+	}
+	QString Hash = pItem->data(0, Qt::UserRole).toString();
+	QString SnapshotId = pItem->data(0, Qt::UserRole + 1).toString();
+	if (Hash.isEmpty() || Hash.startsWith("snap:") || SnapshotId.isEmpty()) {
+		SetStatus("请选择快照下的账号行（而不是快照标题行）。", true);
+		return;
+	}
+
+	bool bOk = false;
+	QString Password = QInputDialog::getText(this, "保存快照账号为包",
+		QString("将快照 %1 中的账号 %2 保存为账号包（无需切换快照、无需停止隔离箱），请输入账号包密码：")
+			.arg(SnapshotId).arg(pItem->text(1)),
+		QLineEdit::Password, QString(), &bOk);
+	if (!bOk)
+		return;
+
+	QString Hint = QInputDialog::getText(this, "保存快照账号为包",
+		"密码提示（可选）：", QLineEdit::Normal, QString(), &bOk);
+	if (!bOk)
+		return;
+
+	QStringList Args;
+	Args << "account" << "save" << Box << Hash << "--snapshot" << SnapshotId;
+	if (!Hint.isEmpty())
+		Args << "--hint" << Hint;
+
+	SetStatus("正在从快照保存账号为包...");
+	QJsonObject Result = ExecCommand(Args, Password);
+	if (Result.isEmpty())
+		return;
+
+	SetStatus(QString("快照 %1 的账号 %2 已保存为账号包。").arg(SnapshotId).arg(Hash.left(8)));
+	LoadPackages();
 }
 
 void CAccountManagerWindow::LoadAccounts()
@@ -226,6 +351,12 @@ void CAccountManagerWindow::LoadPackages()
 		return;
 
 	QJsonArray Accounts = Result["accounts"].toArray();
+
+	// 同一 hash 可能有多份包（手工包 + restore 前自动备份），先统计用于标注
+	QMap<QString, int> HashCount;
+	for (int i = 0; i < Accounts.size(); ++i)
+		HashCount[Accounts[i].toObject()["hash"].toString()]++;
+
 	for (int i = 0; i < Accounts.size(); ++i) {
 		QJsonObject Acc = Accounts[i].toObject();
 
@@ -238,8 +369,13 @@ void CAccountManagerWindow::LoadPackages()
 		Entry.PasswordHint = Acc["passwordHint"].toString();
 		Entry.Bytes = Acc["bytes"].toVariant().toLongLong();
 
+		QString NameLabel = Entry.Name;
+		QString Hash = Acc["hash"].toString();
+		if (HashCount.value(Hash) > 1)
+			NameLabel += QString("  （同数据 ×%1）").arg(HashCount.value(Hash));
+
 		QTreeWidgetItem* pItem = new QTreeWidgetItem(m_pPackageTree);
-		pItem->setText(0, Entry.Name);
+		pItem->setText(0, NameLabel);
 		pItem->setText(1, Entry.DisplayName);
 		pItem->setText(2, Entry.Phone);
 		pItem->setText(3, Entry.Version);
