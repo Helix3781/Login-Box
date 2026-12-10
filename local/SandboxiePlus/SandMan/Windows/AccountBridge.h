@@ -19,6 +19,10 @@ public:
 	// 成功返回 stdout 解析出的 JSON 对象，失败返回空对象且 *Error 带中文错误描述
 	QJsonObject RunSync(const QStringList& Args, QString* Error, const QString& Password = QString());
 
+	// LoginBox 各管理界面共用的 JSON 调用入口：执行 loginbox.exe 并解析 stdout；
+	// Error 为空表示成功，否则带中文错误描述（UI 层不接触 ini/registry）
+	QJsonObject RunJson(const QStringList& Args, QString* Error = Q_NULLPTR);
+
 	// 按顺序探测 sbie-box.exe：环境变量 LOGINBOX_SBIEBOX ->
 	// applicationDirPath()/sbie-box.exe -> applicationDirPath()/../sbie-box.exe
 	// 返回空串表示找不到
