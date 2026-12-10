@@ -831,7 +831,7 @@ void CTraceView::SaveToFile()
 
 	QFile File(Path);
 	if (!File.open(QFile::WriteOnly)) {
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("Failed to open log file for writing"));
+		QMessageBox::critical(this, "LoginBox", tr("Failed to open log file for writing"));
 		return;
 	}
 
@@ -947,7 +947,7 @@ void CTraceWindow::closeEvent(QCloseEvent *e)
 	if (m_bPromptOnClose && theAPI && theConf->GetInt("Options/ViewMode", 1) != 1 &&
 		theAPI->IsMonitoring())
 	{
-		QMessageBox MessageBox(QMessageBox::Question, "Sandboxie-Plus",
+		QMessageBox MessageBox(QMessageBox::Question, "LoginBox",
 			tr("Trace Logging is still active. What do you want to do?"),
 			QMessageBox::NoButton, this);
 		QPushButton* pStopAndClear = MessageBox.addButton(
