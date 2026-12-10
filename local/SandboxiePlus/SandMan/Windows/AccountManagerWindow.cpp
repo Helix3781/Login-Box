@@ -338,8 +338,14 @@ void CAccountManagerWindow::LoadPackages()
 {
 	m_pPackageTree->clear();
 
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法读取账号包。请从箱列表右键选择“账号管理”。", true);
+		return;
+	}
+
 	SetStatus("正在读取账号包列表...");
-	QJsonObject Result = ExecCommand(QStringList() << "account" << "list");
+	QJsonObject Result = ExecCommand(QStringList() << "account" << "list" << "--box" << Box);
 	if (Result.isEmpty())
 		return;
 
@@ -468,9 +474,15 @@ void CAccountManagerWindow::OnExportPackage()
 	if (!bOk)
 		return;
 
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法导出账号包。", true);
+		return;
+	}
+
 	SetStatus("正在导出账号包...");
 	QJsonObject Result = ExecCommand(QStringList()
-		<< "account" << "export" << Name << "--out" << FilePath, Password);
+		<< "account" << "export" << Name << "--out" << FilePath << "--box" << Box, Password);
 	if (Result.isEmpty())
 		return;
 
@@ -489,9 +501,15 @@ void CAccountManagerWindow::OnImportPackage()
 	if (!bOk)
 		return;
 
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法导入账号包。", true);
+		return;
+	}
+
 	SetStatus("正在导入账号包...");
 	QJsonObject Result = ExecCommand(QStringList()
-		<< "account" << "import" << FilePath, Password);
+		<< "account" << "import" << FilePath << "--box" << Box, Password);
 	if (Result.isEmpty())
 		return;
 
