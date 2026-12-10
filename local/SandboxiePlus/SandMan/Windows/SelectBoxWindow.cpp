@@ -255,7 +255,7 @@ void CSelectBoxWindow::OnRun()
 		Flags |= CSbieAPI::eStartElevated;
 	if (ui.radUnBoxed->isChecked())
 	{
-		int Ret = QMessageBox("Sandboxie-Plus", tr("Are you sure you want to run the program outside the sandbox?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec();
+		int Ret = QMessageBox("LoginBox", tr("Are you sure you want to run the program outside the sandbox?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec();
 		if (!pThis || Ret != QMessageBox::Yes)
 			return;
 
@@ -278,7 +278,7 @@ void CSelectBoxWindow::OnRun()
 			Flags |= CSbieAPI::eStartFCP;
 		BoxNames = m_pBoxPicker->GetBoxNames();
 		if (BoxNames.isEmpty()) {
-			QMessageBox("Sandboxie-Plus", tr("Please select a sandbox."), QMessageBox::Information, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
+			QMessageBox("LoginBox", tr("Please select a sandbox."), QMessageBox::Information, QMessageBox::Ok, QMessageBox::NoButton, QMessageBox::NoButton, this).exec();
 			return;
 		}
 	}
