@@ -1335,7 +1335,7 @@ void COptionsWindow::OnBrowsePath()
 	if (Value.isEmpty())
 		return;
 
-	QString Name = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a menu title"), QLineEdit::Normal, Split2(Value, "\\", true).second);
+	QString Name = QInputDialog::getText(this, "LoginBox", tr("Please enter a menu title"), QLineEdit::Normal, Split2(Value, "\\", true).second);
 	if (Name.isEmpty())
 		return;
 
@@ -1352,11 +1352,11 @@ void COptionsWindow::OnBrowsePath()
 
 void COptionsWindow::OnAddCommand()
 {
-	QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a command"), QLineEdit::Normal);
+	QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter a command"), QLineEdit::Normal);
 	if (Value.isEmpty())
 		return;
 
-	QString Name = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a menu title"), QLineEdit::Normal);
+	QString Name = QInputDialog::getText(this, "LoginBox", tr("Please enter a menu title"), QLineEdit::Normal);
 	if (Name.isEmpty())
 		return;
 
@@ -1529,7 +1529,7 @@ bool COptionsWindow::RunImBox(const QStringList& Arguments)
 		case ERR_WRONG_PASSWORD:    Message = tr("The password is wrong"); break;
 		default:                    Message = tr("Unexpected error: %1").arg(ret); break;
 		}
-		QMessageBox::critical(this, "Sandboxie-Plus", Message);
+		QMessageBox::critical(this, "LoginBox", Message);
 		return false;
 	}
 	return true;
@@ -1555,9 +1555,9 @@ void COptionsWindow::OnSetPassword()
 			memcpy(Buffer.data(), NewPassword.utf16(), Buffer.size());
 			SB_STATUS Status = theAPI->ExecImDisk(pBoxEx->GetBoxImagePath(), m_Password, "new_key", true, &Buffer, SECTION_PARAM_ID_KEY);
 			if(Status)
-				QMessageBox::information(this, "Sandboxie-Plus", tr("Image Password Changed"));
+				QMessageBox::information(this, "LoginBox", tr("Image Password Changed"));
 			else
-				QMessageBox::critical(this, "Sandboxie-Plus", tr("Failed to Change Password"));
+				QMessageBox::critical(this, "LoginBox", tr("Failed to Change Password"));
 		}
 	}
 }
@@ -1574,7 +1574,7 @@ void COptionsWindow::OnBackupHeader()
 	Arguments.append("backup=" + FileName);
 
 	if (RunImBox(Arguments))
-		QMessageBox::information(this, "Sandboxie-Plus", tr("Image Header Backuped"));
+		QMessageBox::information(this, "LoginBox", tr("Image Header Backuped"));
 }
 
 void COptionsWindow::OnRestoreHeader()
@@ -1589,5 +1589,5 @@ void COptionsWindow::OnRestoreHeader()
 	Arguments.append("restore=" + FileName);
 
 	if (RunImBox(Arguments))
-		QMessageBox::information(this, "Sandboxie-Plus", tr("Image Header Restored"));
+		QMessageBox::information(this, "LoginBox", tr("Image Header Restored"));
 }
