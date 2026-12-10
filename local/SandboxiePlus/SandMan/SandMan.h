@@ -355,6 +355,7 @@ private slots:
 	void				OnProcView();
 	void				OnAutoExpand();
 	void				OnRecoveryLog();
+	void				OnAccountManager();
 
 	void				OnSettings();
 	void				OnResetMsgs();
