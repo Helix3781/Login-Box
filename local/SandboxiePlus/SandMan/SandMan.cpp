@@ -515,7 +515,7 @@ CSandMan::CSandMan(QWidget *parent)
 	CFinder::m_HighlightIcon = GetIcon("Highlight");
 
 	if (!theConf->IsWritable()) {
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("WARNING: Sandboxie-Plus.ini in %1 cannot be written to, settings will not be saved.").arg(theConf->GetConfigDir()));
+		QMessageBox::critical(this, "LoginBox", tr("WARNING: Sandboxie-Plus.ini in %1 cannot be written to, settings will not be saved.").arg(theConf->GetConfigDir()));
 	}
 
 	m_bOnTop = false;
@@ -538,7 +538,7 @@ CSandMan::CSandMan(QWidget *parent)
 #ifdef INSIDER_BUILD
 	QString appTitle = tr("Sandboxie-Plus Insider [%1]").arg(QString(__DATE__));
 #else
-	QString appTitle = tr("Sandboxie-Plus v%1").arg(GetVersion());
+	QString appTitle = tr("LoginBox v%1").arg(GetVersion());
 #endif
 	if (IsElevated())
 		appTitle.append(tr(" (Administrator)"));
@@ -619,7 +619,7 @@ CSandMan::CSandMan(QWidget *parent)
 	LoadState();
 
 	m_pProgressDialog = new CProgressDialog("");
-	m_pProgressDialog->setWindowTitle("Sandboxie-Plus");
+	m_pProgressDialog->setWindowTitle("LoginBox");
 	m_pProgressDialog->setWindowModality(Qt::ApplicationModal);
 	connect(m_pProgressDialog, SIGNAL(Cancel()), this, SLOT(OnCancelAsync()));
 	m_pProgressModal = false;
@@ -866,7 +866,7 @@ void CSandMan::CreateHelpMenu(bool bAdvanced)
 		m_pUpdate = m_pMenuHelp->addAction(CSandMan::GetIcon("Update"), tr("Check for Updates"), this, SLOT(CheckForUpdates()));
 		m_pMenuHelp->addSeparator();
 		m_pAboutQt = m_pMenuHelp->addAction(tr("About the Qt Framework"), this, SLOT(OnAbout()));
-		m_pAbout = m_pMenuHelp->addAction(CSandMan::GetIcon("IconFull", 2), tr("About Sandboxie-Plus"), this, SLOT(OnAbout()));
+		m_pAbout = m_pMenuHelp->addAction(CSandMan::GetIcon("IconFull", 2), tr("About LoginBox"), this, SLOT(OnAbout()));
 }
 
 void CSandMan::CreateMenus(bool bAdvanced)
@@ -1801,7 +1801,7 @@ void CSandMan::closeEvent(QCloseEvent *e)
 		if (PortableStop == -1)
 		{
 			bool State = false;
-			auto Ret = CCheckableMessageBox::question(this, "Sandboxie-Plus", tr("Sandboxie-Plus was running in portable mode, now it has to clean up the created services. This will prompt for administrative privileges.\n\nDo you want to do the clean up?")
+			auto Ret = CCheckableMessageBox::question(this, "LoginBox", tr("LoginBox was running in portable mode, now it has to clean up the created services. This will prompt for administrative privileges.\n\nDo you want to do the clean up?")
 				, tr("Don't show this message again."), &State, QDialogButtonBox::Yes | QDialogButtonBox::No | QDialogButtonBox::Cancel, QDialogButtonBox::Yes, QMessageBox::Question);
 
 			if (Ret == QDialogButtonBox::Cancel)
@@ -2410,7 +2410,7 @@ void CSandMan::timerEvent(QTimerEvent* pEvent)
 			}
 
 			bool State = false;
-			CleanupTemplates = CCheckableMessageBox::question(this, "Sandboxie-Plus", tr("Some compatibility templates are missing:<br /><br />%1<br />Probably deleted, do you want to remove them from all boxes?")
+			CleanupTemplates = CCheckableMessageBox::question(this, "LoginBox", tr("Some compatibility templates are missing:<br /><br />%1<br />Probably deleted, do you want to remove them from all boxes?")
 				.arg(AllTemplatesStr)
 				, tr("Don't show this message again."), &State, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes, QMessageBox::Information) == QDialogButtonBox::Yes ? 1 : 0;
 
@@ -2915,7 +2915,7 @@ void CSandMan::OnStatusChanged()
 #ifdef INSIDER_BUILD
 	QString appTitle = tr("Sandboxie-Plus Insider [%1]").arg(QString(__DATE__));
 #else
-	QString appTitle = tr("Sandboxie-Plus v%1").arg(GetVersion());
+	QString appTitle = tr("LoginBox v%1").arg(GetVersion());
 #endif
 
 	bool bConnected = theAPI->IsConnected();
@@ -2950,7 +2950,7 @@ void CSandMan::OnStatusChanged()
 				if (DosBoxPath != BoxPath + "\\%SANDBOX%")
 				{
 					bool State = false;
-					PortableRootDir = CCheckableMessageBox::question(this, "Sandboxie-Plus",
+					PortableRootDir = CCheckableMessageBox::question(this, "LoginBox",
 						tr("Sandboxie-Plus was started in portable mode, do you want to put the Sandbox folder into its parent directory?\nYes will choose: %1\nNo will choose: %2")
 						.arg(BoxPath + "\\[BoxName]")
 						.arg(DosBoxPath)
@@ -3092,7 +3092,7 @@ void CSandMan::OnStatusChanged()
 				if (IgnoreUnkBuild != versionInfo.dwBuildNumber)
 				{
 					bool Ignore = false;
-					CCheckableMessageBox::question(this, "Sandboxie-Plus", Message, tr("Don't show this message again for the current build."), &Ignore, QDialogButtonBox::Ok, QDialogButtonBox::Ok, QMessageBox::Critical);
+					CCheckableMessageBox::question(this, "LoginBox", Message, tr("Don't show this message again for the current build."), &Ignore, QDialogButtonBox::Ok, QDialogButtonBox::Ok, QMessageBox::Critical);
 					if (Ignore)
 						theConf->SetValue("Options/IgnoreUnkBuild", (int)versionInfo.dwBuildNumber);
 				}
@@ -3110,14 +3110,14 @@ void CSandMan::OnStatusChanged()
 		int WizardLevel = abs(theConf->GetInt("Options/WizardLevel", 0));
 		if (WizardLevel < (!g_CertInfo.active ? SETUP_LVL_3 : (theConf->GetInt("Options/CheckForUpdates", 2) != 1 ? SETUP_LVL_2 : SETUP_LVL_1))) {
 			if (!CSetupWizard::ShowWizard(WizardLevel)) { // if user canceled, mark that and do not show again, until there is something new
-				if(QMessageBox::question(NULL, "Sandboxie-Plus", tr("Do you want the setup wizard to be omitted?"), QMessageBox::Yes, QMessageBox::No | QMessageBox::Default) == QMessageBox::Yes)
+				if(QMessageBox::question(NULL, "LoginBox", tr("Do you want the setup wizard to be omitted?"), QMessageBox::Yes, QMessageBox::No | QMessageBox::Default) == QMessageBox::Yes)
 					theConf->SetValue("Options/WizardLevel", -SETUP_LVL_CURRENT);
 			}
 		}
 
 		if (theConf->GetInt("Options/ScanWindowsUpdates", 1) == 2)
 		{
-			auto Ret = QMessageBox::question(NULL, "Sandboxie-Plus", tr("Sandman did not finish enumerating installed windows updates last time, it probably hangs.\n"
+			auto Ret = QMessageBox::question(NULL, "LoginBox", tr("Sandman did not finish enumerating installed windows updates last time, it probably hangs.\n"
 				"Do you want to disable Windows Updates scanning from the software compatibility detection?"), QMessageBox::Yes, QMessageBox::No | QMessageBox::Default);
 			theConf->SetValue("Options/ScanWindowsUpdates", Ret == QMessageBox::Yes ? 0 : 1);
 		}
@@ -3328,7 +3328,7 @@ void CSandMan::SetupHotKeys()
 	}
 	catch (UException& err) 
 	{
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("Failed to configure hotkey %1, error: %2").arg(HotKey).arg(err.what()));
+		QMessageBox::critical(this, "LoginBox", tr("Failed to configure hotkey %1, error: %2").arg(HotKey).arg(err.what()));
 	}
 }
 
@@ -3531,7 +3531,7 @@ void CSandMan::OnToggleMcpServer()
 	if (IsMcpServerRunning())
 		StopMcpServer();
 	else if (!StartMcpServer())
-		QMessageBox::warning(this, "Sandboxie-Plus", tr("The AI agent connection could not be opened. The message log has the reason."));
+		QMessageBox::warning(this, "LoginBox", tr("The AI agent connection could not be opened. The message log has the reason."));
 
 	UpdateMcpAction();
 }
@@ -3629,7 +3629,7 @@ void CSandMan::OnMcpActivate(const QString& ClientName)
 	m_McpPromptCooldown = QDateTime();
 	pWnd->AddEntry(CMcpSessionWindow::eAllowed, tr("the connection was allowed"));
 	if (!StartMcpServer())
-		QMessageBox::warning(g_GUIParent, "Sandboxie-Plus",
+		QMessageBox::warning(g_GUIParent, "LoginBox",
 			tr("The AI agent connection could not be opened. The message log has the reason."));
 	UpdateMcpAction();
 }
@@ -3719,7 +3719,7 @@ void CSandMan::OnLogMessage(const QString& Message, bool bNotify)
 
 	if (bNotify) {
 		statusBar()->showMessage(Message);
-		m_pTrayIcon->showMessage("Sandboxie-Plus", Message);
+		m_pTrayIcon->showMessage("LoginBox", Message);
 	}
 }
 
@@ -4153,7 +4153,7 @@ void CSandMan::ShowMessageBox(QWidget* Widget, QMessageBox::Icon Icon, const QSt
 	QMessageBox msgBox(Widget);
 	msgBox.setTextFormat(Qt::RichText);
 	msgBox.setIcon(Icon);
-	msgBox.setWindowTitle("Sandboxie-Plus");
+	msgBox.setWindowTitle("LoginBox");
 	msgBox.setText(Message);
 	msgBox.setStandardButtons(QMessageBox::Ok);
 	msgBox.exec();
@@ -4220,7 +4220,7 @@ bool CSandMan::CheckCertificate(QWidget* pWidget, int iType)
 	QMessageBox msgBox(pWidget);
 	msgBox.setTextFormat(Qt::RichText);
 	msgBox.setIcon(QMessageBox::Information);
-	msgBox.setWindowTitle("Sandboxie-Plus");
+	msgBox.setWindowTitle("LoginBox");
 	msgBox.setText(Message);
 	msgBox.setStandardButtons(QMessageBox::Ok);
 	msgBox.exec();
@@ -4255,7 +4255,7 @@ SB_STATUS CSandMan::ReloadCert(QWidget* pWidget)
 	}
 	else if (Status.GetStatus() == 0xC0000804L /*STATUS_CONTENT_BLOCKED*/)
 	{
-		QMessageBox::critical(pWidget ? pWidget : this, "Sandboxie-Plus",
+		QMessageBox::critical(pWidget ? pWidget : this, "LoginBox",
 			tr("The certificate you are attempting to use has been blocked, meaning it has been invalidated for cause. Any attempt to use it constitutes a breach of its terms of use!"));
 
 		BYTE CertBlocked = 1;
@@ -4274,7 +4274,7 @@ SB_STATUS CSandMan::ReloadCert(QWidget* pWidget)
 		default:												Info = QString("0x%1").arg((quint32)Status.GetStatus(), 8, 16, QChar('0'));
 		}
 
-		QMessageBox::critical(pWidget ? pWidget : this, "Sandboxie-Plus", tr("The support certificate is not valid.\nError: %1").arg(Info));
+		QMessageBox::critical(pWidget ? pWidget : this, "LoginBox", tr("The support certificate is not valid.\nError: %1").arg(Info));
 	}
 
 #ifdef _DEBUG
@@ -4373,13 +4373,13 @@ void CSandMan::OnQueuedRequest(quint32 ClientPid, quint32 ClientTid, quint32 Req
 
 int CSandMan::ShowQuestion(const QString& question, const QString& checkBoxText, bool* checkBoxSetting, int buttons, int defaultButton, int type, QWidget* pParent)
 {
-	return CCheckableMessageBox::question(pParent, "Sandboxie-Plus", question, checkBoxText, checkBoxSetting, (QDialogButtonBox::StandardButtons)buttons, (QDialogButtonBox::StandardButton)defaultButton, (QMessageBox::Icon)type);
+	return CCheckableMessageBox::question(pParent, "LoginBox", question, checkBoxText, checkBoxSetting, (QDialogButtonBox::StandardButtons)buttons, (QDialogButtonBox::StandardButton)defaultButton, (QMessageBox::Icon)type);
 }
 
 void CSandMan::ShowMessage(const QString& message, int type)
 {
     QMessageBox mb(this);
-    mb.setWindowTitle("Sandboxie-Plus");
+    mb.setWindowTitle("LoginBox");
     mb.setIconPixmap(QMessageBox::standardIcon((QMessageBox::Icon)type));
     mb.setText(message);
     mb.exec();
@@ -4392,7 +4392,7 @@ void CSandMan::OnNotAuthorized(bool bLoginRequired, bool& bRetry)
 {
 	if (!bLoginRequired)
 	{
-		QMessageBox::warning(this, "Sandboxie-Plus", tr("Only Administrators can change the config."));
+		QMessageBox::warning(this, "LoginBox", tr("Only Administrators can change the config."));
 		return;
 	}
 
@@ -4402,7 +4402,7 @@ void CSandMan::OnNotAuthorized(bool bLoginRequired, bool& bRetry)
 	LoginOpen = true;
 	for (;;)
 	{
-		QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter the configuration password."), QLineEdit::Password);
+		QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter the configuration password."), QLineEdit::Password);
 		if (Value.isEmpty())
 			break;
 		SB_STATUS Status = theAPI->UnlockConfig(Value);
@@ -4410,7 +4410,7 @@ void CSandMan::OnNotAuthorized(bool bLoginRequired, bool& bRetry)
 			bRetry = true;
 			break;
 		}
-		QMessageBox::warning(this, "Sandboxie-Plus", tr("Login Failed: %1").arg(FormatError(Status)));
+		QMessageBox::warning(this, "LoginBox", tr("Login Failed: %1").arg(FormatError(Status)));
 	}
 	LoginOpen = false;
 }
@@ -4449,7 +4449,7 @@ void CSandMan::OnEmptyAll()
  	if (theConf->GetInt("Options/WarnTerminateAll", -1) == -1)
 	{
 		bool State = false;
-		if(CCheckableMessageBox::question(this, "Sandboxie-Plus", tr("Do you want to terminate all processes in all sandboxes?")
+		if(CCheckableMessageBox::question(this, "LoginBox", tr("Do you want to terminate all processes in all sandboxes?")
 			, tr("Don't ask in future"), &State, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes, QMessageBox::Information) != QDialogButtonBox::Yes)
 			return;
 
@@ -4474,7 +4474,7 @@ void CSandMan::OnLockAll()
  	if (theConf->GetInt("Options/WarnLockAll", -1) == -1)
 	{
 		bool State = false;
-		if(CCheckableMessageBox::question(this, "Sandboxie-Plus", tr("Do you want to terminate all processes in encrypted sandboxes, and unmount them?")
+		if(CCheckableMessageBox::question(this, "LoginBox", tr("Do you want to terminate all processes in encrypted sandboxes, and unmount them?")
 			, tr("Don't ask in future"), &State, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes, QMessageBox::Information) != QDialogButtonBox::Yes)
 			return;
 
@@ -4500,7 +4500,7 @@ void CSandMan::OnDisableForce()
 		int LastValue = theAPI->GetGlobalSettings()->GetNum("ForceDisableSeconds", 60);
 
 		bool bOK = false;
-		Seconds = QInputDialog::getInt(this, "Sandboxie-Plus", tr("Please enter the duration, in seconds, for disabling Forced Programs rules."), LastValue, 0, INT_MAX, 1, &bOK);
+		Seconds = QInputDialog::getInt(this, "LoginBox", tr("Please enter the duration, in seconds, for disabling Forced Programs rules."), LastValue, 0, INT_MAX, 1, &bOK);
 		if (!bOK)
 			return;
 	}
@@ -4539,7 +4539,7 @@ SB_RESULT(void*) CSandMan::ConnectSbie()
 			if (PortableStart == -1)
 			{
 				bool State = false;
-				PortableStart = CCheckableMessageBox::question(this, "Sandboxie-Plus", tr("Sandboxie-Plus was started in portable mode and it needs to create necessary services. This will prompt for administrative privileges.")
+				PortableStart = CCheckableMessageBox::question(this, "LoginBox", tr("Sandboxie-Plus was started in portable mode and it needs to create necessary services. This will prompt for administrative privileges.")
 					, tr("Don't show this message again."), &State, QDialogButtonBox::Ok | QDialogButtonBox::Cancel, QDialogButtonBox::Ok, QMessageBox::Information) == QDialogButtonBox::Ok ? 1 : 0;
 
 				if (State)
@@ -4577,7 +4577,7 @@ SB_STATUS CSandMan::ConnectSbieImpl()
 		Status = SB_OK;
 	}
 	else if (Status.GetStatus() == 0xC000A000L /*STATUS_INVALID_SIGNATURE*/) {
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("<b>ERROR:</b> The Sandboxie-Plus Manager (SandMan.exe) does not have a valid signature (SandMan.exe.sig). Please download a trusted release from the <a href=\"https://sandboxie-plus.com/go.php?to=sbie-get\">official Download page</a>."));
+		QMessageBox::critical(this, "LoginBox", tr("<b>ERROR:</b> The Sandboxie-Plus Manager (SandMan.exe) does not have a valid signature (SandMan.exe.sig). Please download a trusted release from the <a href=\"https://sandboxie-plus.com/go.php?to=sbie-get\">official Download page</a>."));
 		Status = SB_OK;
 	}
 
@@ -4849,7 +4849,7 @@ void CSandMan::OnSettingsAction()
 	{
 		QMessageBox *msgBox = new QMessageBox(this);
 		msgBox->setAttribute(Qt::WA_DeleteOnClose);
-		msgBox->setWindowTitle("Sandboxie-Plus");
+		msgBox->setWindowTitle("LoginBox");
 		msgBox->setText(tr("In the Plus UI, this functionality has been integrated into the main sandbox list view."));
 		msgBox->setInformativeText(tr("Using the box/group context menu, you can move boxes and groups to other groups. You can also use drag and drop to move the items around. "
 			"Alternatively, you can also use the arrow keys while holding ALT down to move items up and down within their group.<br />"
@@ -4919,7 +4919,7 @@ void CSandMan::RebuildUI()
 
 void CSandMan::OnResetMsgs()
 {
-	auto Ret = QMessageBox("Sandboxie-Plus", tr("Do you also want to reset hidden message boxes (yes), or only all log messages (no)?"),
+	auto Ret = QMessageBox("LoginBox", tr("Do you also want to reset hidden message boxes (yes), or only all log messages (no)?"),
 		QMessageBox::Question, QMessageBox::Yes | QMessageBox::Default, QMessageBox::No, QMessageBox::Cancel | QMessageBox::Escape, this).exec();
 	if (Ret == QMessageBox::Cancel)
 		return;
@@ -5006,7 +5006,7 @@ void CSandMan::OnEditIni()
 
 		if (theConf->GetBool("Options/NoEditWarn", true)) {
 			bool State = false;
-			CCheckableMessageBox::question(this, "Sandboxie-Plus",
+			CCheckableMessageBox::question(this, "LoginBox",
 				tr("You are about to edit the Templates.ini, this is generally not recommended.\n"
 					"This file is part of Sandboxie and all change done to it will be reverted next time Sandboxie is updated.")
 				, tr("Don't show this message again."), &State, QDialogButtonBox::Ok, QDialogButtonBox::Ok, QMessageBox::Warning);
@@ -5021,7 +5021,7 @@ void CSandMan::OnEditIni()
 
 		if (theConf->GetBool("Options/NoEditInfo", true)) {
 			bool State = false;
-			CCheckableMessageBox::question(this, "Sandboxie-Plus",
+			CCheckableMessageBox::question(this, "LoginBox",
 				theConf->GetBool("Options/WatchIni", true)
 				? tr("The changes will be applied automatically whenever the file gets saved.")
 				: tr("The changes will be applied automatically as soon as the editor is closed.")
@@ -5308,7 +5308,7 @@ void CSandMan::CheckResults(QList<SB_STATUS> Results, QWidget* pParent, bool bAs
 	else if (Errors.count() == 1)
 		QMessageBox::warning(pParent ? pParent : this, tr("Sandboxie-Plus - Error"), Errors.first());
 	else if (Errors.count() > 1) {
-		CMultiErrorDialog Dialog("Sandboxie-Plus", tr("Operation failed for %1 item(s).").arg(Errors.size()), Errors, pParent ? pParent : this);
+		CMultiErrorDialog Dialog("LoginBox", tr("Operation failed for %1 item(s).").arg(Errors.size()), Errors, pParent ? pParent : this);
 		theGUI->SafeExec(&Dialog);
 	}
 }
@@ -5374,11 +5374,11 @@ void CSandMan::OpenUrl(QUrl url)
 	{
 		bool bCheck = false;
 		//QString Message = tr("Do you want to open %1 in a sandboxed (yes) or unsandboxed (no) Web browser?").arg(url.toString());
-		//QDialogButtonBox::StandardButton Ret = CCheckableMessageBox::question(this, "Sandboxie-Plus", Message , tr("Remember choice for later."),
+		//QDialogButtonBox::StandardButton Ret = CCheckableMessageBox::question(this, "LoginBox", Message , tr("Remember choice for later."),
 		//	&bCheck, QDialogButtonBox::Yes | QDialogButtonBox::No | QDialogButtonBox::Cancel, QDialogButtonBox::Yes, QMessageBox::Question);
 
 		CCheckableMessageBox mb(this);
-		mb.setWindowTitle("Sandboxie-Plus");
+		mb.setWindowTitle("LoginBox");
 		mb.setIconPixmap(QMessageBox::standardIcon(QMessageBox::Question));
 		mb.setText(tr("Do you want to open %1 in a sandboxed or unsandboxed Web browser?").arg(url.toString()));
 		mb.setCheckBoxText(tr("Remember choice for later."));
@@ -5622,16 +5622,16 @@ void CSandMan::OnAbout()
 		}
 
 		QString AboutCaption = tr(
-			"<h3>About Sandboxie-Plus</h3>"
+			"<h3>About LoginBox</h3>"
 			"<p>Version %1</p>"
 			"<p>" MY_COPYRIGHT_STRING "</p>"
 		).arg(theGUI->GetVersion(true));
 
 		QString CertInfo;
 		if (!g_Certificate.isEmpty())
-			CertInfo = tr("This copy of Sandboxie-Plus is certified for: %1").arg(GetArguments(g_Certificate, L'\n', L':').value("NAME"));
+			CertInfo = tr("This copy of LoginBox is certified for: %1").arg(GetArguments(g_Certificate, L'\n', L':').value("NAME"));
 		else
-			CertInfo = tr("Sandboxie-Plus is free for personal and non-commercial use.");
+			CertInfo = tr("LoginBox is free for personal and non-commercial use.");
 
 		QString SbiePath = theAPI->GetSbiePath();
 
@@ -5652,7 +5652,7 @@ void CSandMan::OnAbout()
 
 		QMessageBox *msgBox = new QMessageBox(this);
 		msgBox->setAttribute(Qt::WA_DeleteOnClose);
-		msgBox->setWindowTitle(tr("About Sandboxie-Plus"));
+		msgBox->setWindowTitle(tr("About LoginBox"));
 		msgBox->setText(AboutCaption);
 		msgBox->setInformativeText(AboutText);
 
