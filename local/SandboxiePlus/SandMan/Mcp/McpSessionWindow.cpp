@@ -628,7 +628,7 @@ CMcpSessionWindow::EEnd CMcpSessionWindow::AskHowToEnd()
 		return eCloseKeepServer;
 
 	QMessageBox Box(this);
-	Box.setWindowTitle("Sandboxie-Plus");
+	Box.setWindowTitle("LoginBox");
 	Box.setIcon(QMessageBox::Question);
 	Box.setText(tr("Close this window - and the agent connection with it?"));
 
