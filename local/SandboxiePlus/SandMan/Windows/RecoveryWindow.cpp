@@ -661,11 +661,11 @@ void CRecoveryWindow::OnDelete()
 	QMap<QString, SRecItem> FileMap = GetFiles();
 
 	if (FileMap.isEmpty()) {
-		QMessageBox::information(this, "Sandboxie-Plus", tr("No Files selected!"), QMessageBox::Ok);
+		QMessageBox::information(this, "LoginBox", tr("No Files selected!"), QMessageBox::Ok);
 		return;
 	}
 
-	if (QMessageBox::question(this, "Sandboxie-Plus", tr("Do you really want to delete %1 selected files?").arg(FileMap.count()), QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton) != QMessageBox::Yes)
+	if (QMessageBox::question(this, "LoginBox", tr("Do you really want to delete %1 selected files?").arg(FileMap.count()), QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton) != QMessageBox::Yes)
 		return;
 
 	foreach(const QString & FilePath, FileMap.keys())
@@ -1245,7 +1245,7 @@ void CRecoveryWindow::RecoverFiles(bool bBrowse, QString RecoveryFolder)
 	QMap<QString, SRecItem> FileMap = GetFiles();
 
 	/*if (HasShare && !bBrowse) {
-		QMessageBox::warning(this, "Sandboxie-Plus", tr("One or more selected files are located on a network share, and must be recovered to a local drive, please select a folder to recover all selected files to."));
+		QMessageBox::warning(this, "LoginBox", tr("One or more selected files are located on a network share, and must be recovered to a local drive, please select a folder to recover all selected files to."));
 		bBrowse = true;
 	}*/
 
