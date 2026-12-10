@@ -12,15 +12,15 @@
 
 QString CAccountBridge::FindSbieBoxExe()
 {
-	QString EnvPath = qEnvironmentVariable("LOGINBOX_SBIEBOX");
+	QString EnvPath = qEnvironmentVariable("LOGINBOX_CLI");
 	if (!EnvPath.isEmpty() && QFileInfo::exists(EnvPath))
 		return QDir::toNativeSeparators(EnvPath);
 
 	QString AppDir = QCoreApplication::applicationDirPath();
 
 	QStringList Candidates;
-	Candidates.append(AppDir + "/sbie-box.exe");
-	Candidates.append(AppDir + "/../sbie-box.exe");
+	Candidates.append(AppDir + "/loginbox.exe");
+	Candidates.append(AppDir + "/../loginbox.exe");
 
 	foreach (const QString& Candidate, Candidates) {
 		if (QFileInfo::exists(Candidate))
@@ -57,7 +57,7 @@ QJsonObject CAccountBridge::ParseJsonOutput(const QString& StdOut, QString* Erro
 	QJsonParseError ParseError;
 	QJsonDocument Doc = QJsonDocument::fromJson(StdOut.toUtf8(), &ParseError);
 	if (ParseError.error != QJsonParseError::NoError || !Doc.isObject()) {
-		*Error = QString("解析 sbie-box.exe 输出失败：%1").arg(ParseError.errorString());
+		*Error = QString("解析 loginbox.exe 输出失败：%1").arg(ParseError.errorString());
 		return QJsonObject();
 	}
 	return Doc.object();
@@ -76,7 +76,7 @@ QJsonObject CAccountBridge::RunSync(const QStringList& Args, QString* Error, con
 
 	QString Exe = FindSbieBoxExe();
 	if (Exe.isEmpty()) {
-		*pError = "未找到 sbie-box.exe，请确认安装路径，或设置环境变量 LOGINBOX_SBIEBOX 指向它。";
+		*pError = "未找到 loginbox.exe，请确认安装路径，或设置环境变量 LOGINBOX_CLI 指向它。";
 		return QJsonObject();
 	}
 
@@ -87,14 +87,14 @@ QJsonObject CAccountBridge::RunSync(const QStringList& Args, QString* Error, con
 
 	Process.start();
 	if (!Process.waitForStarted(10000)) {
-		*pError = QString("无法启动 sbie-box.exe：%1").arg(Process.errorString());
+		*pError = QString("无法启动 loginbox.exe：%1").arg(Process.errorString());
 		return QJsonObject();
 	}
 
 	if (!Process.waitForFinished(CommandTimeout(Args))) {
 		Process.kill();
 		Process.waitForFinished(5000);
-		*pError = "sbie-box.exe 执行超时，请稍后重试。";
+		*pError = "loginbox.exe 执行超时，请稍后重试。";
 		return QJsonObject();
 	}
 
@@ -103,7 +103,7 @@ QJsonObject CAccountBridge::RunSync(const QStringList& Args, QString* Error, con
 
 	if (Process.exitStatus() != QProcess::NormalExit || Process.exitCode() != 0) {
 		*pError = StdErr.isEmpty()
-			? QString("sbie-box.exe 执行失败（退出码 %1）。").arg(Process.exitCode())
+			? QString("loginbox.exe 执行失败（退出码 %1）。").arg(Process.exitCode())
 			: StdErr;
 		return QJsonObject();
 	}
@@ -115,7 +115,7 @@ void CAccountBridge::Run(const QStringList& Args, const QString& Password)
 {
 	QString Exe = FindSbieBoxExe();
 	if (Exe.isEmpty()) {
-		emit Failed("未找到 sbie-box.exe，请确认安装路径，或设置环境变量 LOGINBOX_SBIEBOX 指向它。");
+		emit Failed("未找到 loginbox.exe，请确认安装路径，或设置环境变量 LOGINBOX_CLI 指向它。");
 		return;
 	}
 
@@ -134,7 +134,7 @@ void CAccountBridge::Run(const QStringList& Args, const QString& Password)
 
 	connect(pProcess, &QProcess::errorOccurred, this, [pProcess, this](QProcess::ProcessError Error) {
 		if (Error == QProcess::FailedToStart) {
-			emit Failed(QString("无法启动 sbie-box.exe：%1").arg(pProcess->errorString()));
+			emit Failed(QString("无法启动 loginbox.exe：%1").arg(pProcess->errorString()));
 			pProcess->deleteLater();
 		}
 	});
@@ -148,7 +148,7 @@ void CAccountBridge::Run(const QStringList& Args, const QString& Password)
 
 			if (ExitStatus != QProcess::NormalExit || ExitCode != 0) {
 				emit Failed(StdErr.isEmpty()
-					? QString("sbie-box.exe 执行失败（退出码 %1）。").arg(ExitCode)
+					? QString("loginbox.exe 执行失败（退出码 %1）。").arg(ExitCode)
 					: StdErr);
 				return;
 			}
