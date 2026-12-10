@@ -482,7 +482,7 @@ bool COnlineUpdater::ShowCertWarningIfNeeded()
 
 	QString Message = tr("Your Sandboxie-Plus supporter certificate is expired, however for the current build you are using it remains active, when you update to a newer build exclusive supporter features will be disabled.\n\n"
 		"Do you still want to update?");
-	int Ret = QMessageBox("Sandboxie-Plus", Message, QMessageBox::Warning, QMessageBox::Yes, QMessageBox::No | QMessageBox::Escape | QMessageBox::Default, QMessageBox::Cancel, theGUI).exec();
+	int Ret = QMessageBox("LoginBox", Message, QMessageBox::Warning, QMessageBox::Yes, QMessageBox::No | QMessageBox::Escape | QMessageBox::Default, QMessageBox::Cancel, theGUI).exec();
 	if (Ret == QMessageBox::Cancel) {
 		QTimer::singleShot(10, this, [=] {
 			theConf->DelValue("Updater/InstallerPath");
@@ -511,7 +511,7 @@ void COnlineUpdater::Process()
 			if (iCheckUpdates == 2)
 			{
 				bool bCheck = false;
-				iCheckUpdates = CCheckableMessageBox::question(theGUI, "Sandboxie-Plus", tr("Do you want to check if there is a new version of Sandboxie-Plus?")
+				iCheckUpdates = CCheckableMessageBox::question(theGUI, "LoginBox", tr("Do you want to check if there is a new version of Sandboxie-Plus?")
 					, tr("Don't show this message again."), &bCheck, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes, QMessageBox::Information) == QDialogButtonBox::Ok ? 1 : 0;
 
 				if (bCheck)
@@ -539,7 +539,7 @@ void COnlineUpdater::Process()
 			if (theConf->GetInt("Options/AutoUpdateTemplates", -1) != 1)
 			{
 				bool State = false;
-				if (CCheckableMessageBox::question(theGUI, "Sandboxie-Plus", tr("To ensure optimal compatibility with your software, Sandboxie needs to update its compatibility templates. Do you want to proceed?")
+				if (CCheckableMessageBox::question(theGUI, "LoginBox", tr("To ensure optimal compatibility with your software, Sandboxie needs to update its compatibility templates. Do you want to proceed?")
 					, tr("Enable auto template updates"), &State, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes, QMessageBox::Information) == QDialogButtonBox::No)
 					bCheck = false;
 				if (State)
@@ -598,7 +598,7 @@ void COnlineUpdater::OnUpdateData(const QVariantMap& Data, const QVariantMap& Pa
 		QString Error = Data.isEmpty() ? tr("server not reachable") : Data["errorMsg"].toString();
 		theGUI->OnLogMessage(tr("Failed to check for updates, error: %1").arg(Error), m_CheckMode != eManual);
 		if (m_CheckMode == eManual)
-			QMessageBox::critical(theGUI, "Sandboxie-Plus", tr("Failed to check for updates, error: %1").arg(Error));
+			QMessageBox::critical(theGUI, "LoginBox", tr("Failed to check for updates, error: %1").arg(Error));
 		m_CheckMode = eInit;
 		return;
 	}
@@ -627,7 +627,7 @@ void COnlineUpdater::OnUpdateData(const QVariantMap& Data, const QVariantMap& Pa
 #endif
 	}
 	else if (bNothing)  {
-		QMessageBox::information(theGUI, "Sandboxie-Plus", tr("No new updates found, your Sandboxie-Plus is up-to-date.\n"
+		QMessageBox::information(theGUI, "LoginBox", tr("No new updates found, your Sandboxie-Plus is up-to-date.\n"
 			"\nNote: The update check is often behind the latest GitHub release to ensure that only tested updates are offered."));
 	}
 }
@@ -780,7 +780,7 @@ bool COnlineUpdater::AskDownload(const QVariantMap& Data, bool bAuto)
 	}
 
 	CCheckableMessageBox mb(theGUI);
-	mb.setWindowTitle("Sandboxie-Plus");
+	mb.setWindowTitle("LoginBox");
 	QIcon ico(QLatin1String(":/SandMan.png"));
 	mb.setIconPixmap(ico.pixmap(64, 64));
 	//mb.setTextFormat(Qt::RichText);
@@ -972,7 +972,7 @@ void COnlineUpdater::OnPrepareFinished(int exitCode, QProcess::ExitStatus exitSt
 	m_pUpdateProgress.clear();
 
 	if (exitCode < 0) {
-		QMessageBox::critical(theGUI, "Sandboxie-Plus", tr("Failed to download updates from server, error %1").arg(GetUpdErrorStr(exitCode)));
+		QMessageBox::critical(theGUI, "LoginBox", tr("Failed to download updates from server, error %1").arg(GetUpdErrorStr(exitCode)));
 		return; // failed
 	}
 
@@ -997,7 +997,7 @@ bool COnlineUpdater::ApplyUpdate(EUpdateScope Scope, bool bSilent)
 		if (!bSilent)
 		{
 			QString Message = tr("<p>Updates for Sandboxie-Plus have been downloaded.</p><p>Do you want to apply these updates? If any programs are running sandboxed, they will be terminated.</p>");
-			int Ret = QMessageBox("Sandboxie-Plus", Message, QMessageBox::Information, QMessageBox::Yes | QMessageBox::Default, QMessageBox::No | QMessageBox::Escape, QMessageBox::Cancel, theGUI).exec();
+			int Ret = QMessageBox("LoginBox", Message, QMessageBox::Information, QMessageBox::Yes | QMessageBox::Default, QMessageBox::No | QMessageBox::Escape, QMessageBox::Cancel, theGUI).exec();
 			if (Ret == QMessageBox::Cancel) {
 				theConf->DelValue("Updater/UpdateVersion");
 				theGUI->UpdateLabel();
@@ -1158,7 +1158,7 @@ bool COnlineUpdater::RunInstaller(bool bSilent)
 	if (!bSilent) {
 		QString Message = tr("<p>A new Sandboxie-Plus installer has been downloaded to the following location:</p><p><a href=\"%2\">%1</a></p><p>Do you want to begin the installation? If any programs are running sandboxed, they will be terminated.</p>")
 			.arg(FilePath).arg("File:///" + Split2(FilePath, "/", true).first);
-		int Ret = QMessageBox("Sandboxie-Plus", Message, QMessageBox::Information, QMessageBox::Yes | QMessageBox::Default, QMessageBox::No | QMessageBox::Escape, QMessageBox::Cancel, theGUI).exec();
+		int Ret = QMessageBox("LoginBox", Message, QMessageBox::Information, QMessageBox::Yes | QMessageBox::Default, QMessageBox::No | QMessageBox::Escape, QMessageBox::Cancel, theGUI).exec();
 		if (Ret == QMessageBox::Cancel) {
 			QFile::remove(FilePath);
 			QFile::remove(FilePath + ".sig");
@@ -1218,7 +1218,7 @@ void COnlineUpdater::OnUpdateDataTmpl(const QVariantMap& Data, const QVariantMap
 	if (qHash.result() == TemplatesHash)
 		return; // no update
 
-	if (QMessageBox::question(theGUI, "Sandboxie-Plus", tr("There is a new Templates.ini available, do you want to download it?"), QMessageBox::Yes, QMessageBox::No) != QMessageBox::Yes)
+	if (QMessageBox::question(theGUI, "LoginBox", tr("There is a new Templates.ini available, do you want to download it?"), QMessageBox::Yes, QMessageBox::No) != QMessageBox::Yes)
 		return;
 
 	DownloadUpdate(Release, eTmpl, true);
@@ -1271,7 +1271,7 @@ bool COnlineUpdater::HandleUserMessage(const QVariantMap& Data)
 				FullMessage += tr("<p>Do you want to go to the <a href=\"%1\">info page</a>?</p>").arg(InfoUrl);
 
 			CCheckableMessageBox mb(theGUI);
-			mb.setWindowTitle("Sandboxie-Plus");
+			mb.setWindowTitle("LoginBox");
 			
 			QByteArray MsgIcon = QByteArray::fromBase64(Data["msgIcon"].toByteArray());
 			if (!MsgIcon.isEmpty())
