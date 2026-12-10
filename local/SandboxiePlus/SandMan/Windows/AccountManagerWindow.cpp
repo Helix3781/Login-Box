@@ -277,21 +277,14 @@ void CAccountManagerWindow::OnSaveSnapshot()
 
 	bool bOk = false;
 	QString Password = QInputDialog::getText(this, "保存快照账号为包",
-		QString("将快照 %1 中的账号 %2 保存为账号包（无需切换快照、无需停止隔离箱），请输入账号包密码：")
+		QString("将快照 %1 中的账号 %2 保存为账号包（无需切换快照、无需停止隔离箱），密码（可选，留空则明文包）：")
 			.arg(SnapshotId).arg(pItem->text(1)),
 		QLineEdit::Password, QString(), &bOk);
 	if (!bOk)
 		return;
 
-	QString Hint = QInputDialog::getText(this, "保存快照账号为包",
-		"密码提示（可选）：", QLineEdit::Normal, QString(), &bOk);
-	if (!bOk)
-		return;
-
 	QStringList Args;
 	Args << "account" << "save" << Box << Hash << "--snapshot" << SnapshotId;
-	if (!Hint.isEmpty())
-		Args << "--hint" << Hint;
 
 	SetStatus("正在从快照保存账号为包...");
 	QJsonObject Result = ExecCommand(Args, Password);
@@ -405,20 +398,13 @@ void CAccountManagerWindow::OnSaveAccount()
 
 	bool bOk = false;
 	QString Password = QInputDialog::getText(this, "保存账号为包",
-		QString("将账号 %1 保存为账号包，请输入账号密码：").arg(Hash.left(8)),
+		QString("将账号 %1 保存为账号包，密码（可选，留空则明文包）：").arg(Hash.left(8)),
 		QLineEdit::Password, QString(), &bOk);
-	if (!bOk)
-		return;
-
-	QString Hint = QInputDialog::getText(this, "保存账号为包",
-		"密码提示（可选）：", QLineEdit::Normal, QString(), &bOk);
 	if (!bOk)
 		return;
 
 	QStringList Args;
 	Args << "account" << "save" << Box << Hash;
-	if (!Hint.isEmpty())
-		Args << "--hint" << Hint;
 
 	SetStatus("正在保存账号为包...");
 	QJsonObject Result = ExecCommand(Args, Password);
