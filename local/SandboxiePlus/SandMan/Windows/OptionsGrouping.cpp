@@ -140,7 +140,7 @@ void COptionsWindow::SaveGroups()
 
 void COptionsWindow::OnAddGroup()
 {
-	QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a name for the new group"), QLineEdit::Normal, "NewGroup");
+	QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter a name for the new group"), QLineEdit::Normal, "NewGroup");
 	if (Value.isEmpty())
 		return;
 	
