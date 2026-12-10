@@ -443,7 +443,7 @@ void CAccountManagerWindow::OnSwitchPackage()
 		return;
 	}
 
-	if (QMessageBox::question(this, "Sandboxie-Plus",
+	if (QMessageBox::question(this, "LoginBox",
 		QString("切换到账号包“%1”将停止该隔离箱中的所有进程，并清空当前登录的账号，是否继续？").arg(Name),
 		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 		return;
@@ -521,7 +521,7 @@ void CAccountManagerWindow::OnUpgradePrepare()
 		return;
 	}
 
-	if (QMessageBox::question(this, "Sandboxie-Plus",
+	if (QMessageBox::question(this, "LoginBox",
 		QString("升级准备将为隔离箱“%1”备份全部账号并留存当前本体快照，之后您可自行升级软件本体（账号数据不受影响）。是否继续？").arg(Box),
 		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 		return;
@@ -558,7 +558,7 @@ void CAccountManagerWindow::OnUpgradeFinish()
 		return;
 	}
 
-	if (QMessageBox::question(this, "Sandboxie-Plus",
+	if (QMessageBox::question(this, "LoginBox",
 		QString("升级核对将校验隔离箱“%1”的升级结果，是否继续？").arg(Box),
 		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 		return;
