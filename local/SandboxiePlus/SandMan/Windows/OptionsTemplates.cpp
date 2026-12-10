@@ -188,7 +188,7 @@ void COptionsWindow::OnTemplateDoubleClicked(QTreeWidgetItem* pItem, int Column)
 
 void COptionsWindow::OnAddTemplates()
 {
-	QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter the template identifier"), QLineEdit::Normal);
+	QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter the template identifier"), QLineEdit::Normal);
 	if (Value.isEmpty())
 		return;
 
@@ -196,7 +196,7 @@ void COptionsWindow::OnAddTemplates()
 
 	SB_STATUS Status = m_pBox->GetAPI()->ValidateName(Name);
 	if (Status.IsError()) {
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("Error: %1").arg(CSandMan::FormatError(Status)));
+		QMessageBox::critical(this, "LoginBox", tr("Error: %1").arg(CSandMan::FormatError(Status)));
 		return;
 	}
 
@@ -230,13 +230,13 @@ void COptionsWindow::OnOpenTemplate()
 
 void COptionsWindow::OnDelTemplates()
 {
-	if (QMessageBox("Sandboxie-Plus", tr("Do you really want to delete the selected local template(s)?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
+	if (QMessageBox("LoginBox", tr("Do you really want to delete the selected local template(s)?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
 		return;
 
 	foreach(QTreeWidgetItem * pItem, ui.treeTemplates->selectedItems())
 	{
 		if (!pItem || pItem->data(0, Qt::UserRole).toString() != "Local") {
-			QMessageBox::critical(this, "Sandboxie-Plus", tr("Only local templates can be removed!"));
+			QMessageBox::critical(this, "LoginBox", tr("Only local templates can be removed!"));
 			break;
 		}
 
@@ -291,7 +291,7 @@ void COptionsWindow::OnFolderChanged()
 	if (!Test.isEmpty() && !Path.isEmpty())
 	{
 		if (!QFile::exists(Path + "\\" + Test))
-			QMessageBox::warning(this, "Sandboxie-Plus", tr("An alternate location for '%1'\nshould contain the following file:\n\n%2\n\nThe selected location does not contain this file.\nPlease select a folder which contains this file.").arg(Folder).arg(Test));
+			QMessageBox::warning(this, "LoginBox", tr("An alternate location for '%1'\nshould contain the following file:\n\n%2\n\nThe selected location does not contain this file.\nPlease select a folder which contains this file.").arg(Folder).arg(Test));
 	}
 
 	m_FoldersChanged = true;
