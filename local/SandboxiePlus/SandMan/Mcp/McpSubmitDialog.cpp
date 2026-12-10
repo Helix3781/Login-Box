@@ -183,7 +183,7 @@ void CMcpSubmitDialog::OnSend()
 			else m_pSend->setEnabled(true);
 		})) {
 		m_pSend->setEnabled(true);
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("The report could not be sent."));
+		QMessageBox::critical(this, "LoginBox", tr("The report could not be sent."));
 	}
 }
 
