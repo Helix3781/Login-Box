@@ -1239,7 +1239,7 @@ bool CSettingsWindow::eventFilter(QObject *source, QEvent *event)
 
 void CSettingsWindow::OnAddMessage()
 {
-	QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter message"), QLineEdit::Normal);
+	QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter message"), QLineEdit::Normal);
 	if (Value.isEmpty())
 		return;
 
@@ -1275,7 +1275,7 @@ void CSettingsWindow::OnBrowsePath()
 	if (Value.isEmpty())
 		return;
 
-	QString Name = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a menu title"), QLineEdit::Normal);
+	QString Name = QInputDialog::getText(this, "LoginBox", tr("Please enter a menu title"), QLineEdit::Normal);
 	if (Name.isEmpty())
 		return;
 
@@ -1287,11 +1287,11 @@ void CSettingsWindow::OnBrowsePath()
 
 void CSettingsWindow::OnAddCommand()
 {
-	QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a command"), QLineEdit::Normal);
+	QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter a command"), QLineEdit::Normal);
 	if (Value.isEmpty())
 		return;
 
-	QString Name = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a menu title"), QLineEdit::Normal);
+	QString Name = QInputDialog::getText(this, "LoginBox", tr("Please enter a menu title"), QLineEdit::Normal);
 	if (Name.isEmpty())
 		return;
 
@@ -2362,7 +2362,7 @@ void CSettingsWindow::SaveSettings()
 			QString MoTWSandbox = ui.cmbMoTWSandbox->currentData().toString();
 			SB_STATUS Status = theAPI->ValidateName(MoTWSandbox);
 			if (Status.IsError())
-				QMessageBox::warning(this, "Sandboxie-Plus", theGUI->FormatError(Status));
+				QMessageBox::warning(this, "LoginBox", theGUI->FormatError(Status));
 			else
 				WriteText("MarkOfTheWebBox", MoTWSandbox);
 
@@ -2375,7 +2375,7 @@ void CSettingsWindow::SaveSettings()
 				QString UsbSandbox = ui.cmbUsbSandbox->currentData().toString();
 				SB_STATUS Status = theAPI->ValidateName(UsbSandbox);
 				if (Status.IsError())
-					QMessageBox::warning(this, "Sandboxie-Plus", theGUI->FormatError(Status));
+					QMessageBox::warning(this, "LoginBox", theGUI->FormatError(Status));
 				else
 					WriteText("UsbSandbox", UsbSandbox);
 
@@ -2571,7 +2571,7 @@ void CSettingsWindow::OnRemoveAddon()
 	
 	QString Id = pItem->data(0, Qt::UserRole).toString();
 	if (Id.isEmpty()) {
-		QMessageBox::warning(this, "Sandboxie-Plus", tr("This Add-on is mandatory and can not be removed."));
+		QMessageBox::warning(this, "LoginBox", tr("This Add-on is mandatory and can not be removed."));
 		return;
 	}
 	SB_PROGRESS Status = theGUI->GetAddonManager()->TryRemoveAddon(Id, this);
@@ -2767,13 +2767,13 @@ void CSettingsWindow::OnMakeBox()
 		return;
 
 	if (QFile::exists(Value)) {
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("File already exists, please select a different file name."));
+		QMessageBox::critical(this, "LoginBox", tr("File already exists, please select a different file name."));
 		return;
 	}
 
 	QString Name = Split2(Split2(Value, "\\", true).second, ".").first.replace(" ", "_");
 	if (theAPI->ValidateName(Name).IsError()) {
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("Invalid box name"));
+		QMessageBox::critical(this, "LoginBox", tr("Invalid box name"));
 		return;
 	}
 
@@ -2822,16 +2822,16 @@ void CSettingsWindow::OnProtectionChange()
 void CSettingsWindow::OnSetPassword()
 {
 retry:
-	QString Value1 = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter the new configuration password."), QLineEdit::Password);
+	QString Value1 = QInputDialog::getText(this, "LoginBox", tr("Please enter the new configuration password."), QLineEdit::Password);
 	if (Value1.isEmpty())
 		return;
 
-	QString Value2 = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please re-enter the new configuration password."), QLineEdit::Password);
+	QString Value2 = QInputDialog::getText(this, "LoginBox", tr("Please re-enter the new configuration password."), QLineEdit::Password);
 	if (Value2.isEmpty())
 		return;
 
 	if (Value1 != Value2) {
-		QMessageBox::warning(this, "Sandboxie-Plus", tr("Passwords did not match, please retry."));
+		QMessageBox::warning(this, "LoginBox", tr("Passwords did not match, please retry."));
 		goto retry;
 	}
 
@@ -2853,7 +2853,7 @@ void CSettingsWindow::AddWarnEntry(const QString& Name, int type)
 
 void CSettingsWindow::OnAddWarnProg()
 {
-	QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter a program file name"));
+	QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter a program file name"));
 	if (Value.isEmpty())
 		return;
 	AddWarnEntry(Value, 1);
@@ -2921,7 +2921,7 @@ void CSettingsWindow::OnTemplateDoubleClicked(QTreeWidgetItem* pItem, int Column
 
 void CSettingsWindow::OnAddTemplates()
 {
-	QString Value = QInputDialog::getText(this, "Sandboxie-Plus", tr("Please enter the template identifier"), QLineEdit::Normal);
+	QString Value = QInputDialog::getText(this, "LoginBox", tr("Please enter the template identifier"), QLineEdit::Normal);
 	if (Value.isEmpty())
 		return;
 
@@ -2929,7 +2929,7 @@ void CSettingsWindow::OnAddTemplates()
 
 	SB_STATUS Status = theAPI->ValidateName(Name);
 	if (Status.IsError()) {
-		QMessageBox::critical(this, "Sandboxie-Plus", tr("Error: %1").arg(CSandMan::FormatError(Status)));
+		QMessageBox::critical(this, "LoginBox", tr("Error: %1").arg(CSandMan::FormatError(Status)));
 		return;
 	}
 
@@ -2961,7 +2961,7 @@ void CSettingsWindow::OnOpenTemplate()
 
 void CSettingsWindow::OnDelTemplates()
 {
-	if (QMessageBox("Sandboxie-Plus", tr("Do you really want to delete the selected local template(s)?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
+	if (QMessageBox("LoginBox", tr("Do you really want to delete the selected local template(s)?"), QMessageBox::Question, QMessageBox::Yes, QMessageBox::No | QMessageBox::Default | QMessageBox::Escape, QMessageBox::NoButton, this).exec() != QMessageBox::Yes)
 		return;
 
 	foreach(QTreeWidgetItem * pItem, ui.treeTemplates->selectedItems())
@@ -3304,7 +3304,7 @@ void CSettingsWindow::OnUpdate(const QString& Channel)
 	//if (!DownloadUrl.isEmpty() /*&& !DownloadSig.isEmpty()*/)
 	//{
 	//	// todo: signature
-	//	if (QMessageBox("Sandboxie-Plus", tr("Do you want to download the installer for v%1?").arg(VersionStr), QMessageBox::Question, QMessageBox::Yes | QMessageBox::Default, QMessageBox::No | QMessageBox::Escape, QMessageBox::NoButton, this).exec() == QMessageBox::Yes)
+	//	if (QMessageBox("LoginBox", tr("Do you want to download the installer for v%1?").arg(VersionStr), QMessageBox::Question, QMessageBox::Yes | QMessageBox::Default, QMessageBox::No | QMessageBox::Escape, QMessageBox::NoButton, this).exec() == QMessageBox::Yes)
 	//		COnlineUpdater::Instance()->DownloadInstaller(DownloadUrl, true);
 	//}
 	//else
@@ -3748,7 +3748,7 @@ bool CSettingsWindow::ApplyCertificate(const QByteArray &Certificate, QWidget* w
 		if (bLooksOk)
 			theGUI->SetCertificate(Certificate);
 		else {
-			QMessageBox::critical(widget, "Sandboxie-Plus", tr("This does not look like a certificate. Please enter the entire certificate, not just a portion of it."));
+			QMessageBox::critical(widget, "LoginBox", tr("This does not look like a certificate. Please enter the entire certificate, not just a portion of it."));
 			return false;
 		}
 		g_Certificate = Certificate;
@@ -3765,22 +3765,22 @@ bool CSettingsWindow::ApplyCertificate(const QByteArray &Certificate, QWidget* w
 	{
 		if (g_CertInfo.expired || g_CertInfo.outdated) {
 			if(g_CertInfo.outdated)
-				QMessageBox::information(widget, "Sandboxie-Plus", tr("This certificate is unfortunately not valid for the current build, you need to get a new certificate or downgrade to an earlier build."));
+				QMessageBox::information(widget, "LoginBox", tr("This certificate is unfortunately not valid for the current build, you need to get a new certificate or downgrade to an earlier build."));
 			else if(g_CertInfo.active && !g_CertInfo.grace_period)
-				QMessageBox::information(widget, "Sandboxie-Plus", tr("Although this certificate has expired, for the currently installed version plus features remain enabled. However, you will no longer have access to Sandboxie-Live services, including compatibility updates and the online troubleshooting database."));
+				QMessageBox::information(widget, "LoginBox", tr("Although this certificate has expired, for the currently installed version plus features remain enabled. However, you will no longer have access to Sandboxie-Live services, including compatibility updates and the online troubleshooting database."));
 			else
-				QMessageBox::information(widget, "Sandboxie-Plus", tr("This certificate has unfortunately expired, you need to get a new certificate."));
+				QMessageBox::information(widget, "LoginBox", tr("This certificate has unfortunately expired, you need to get a new certificate."));
 		}
 		else {
 			if(CERT_IS_TYPE(g_CertInfo, eCertEvaluation))
-				QMessageBox::information(widget, "Sandboxie-Plus", tr("The evaluation certificate has been successfully applied. Enjoy your free trial!"));
+				QMessageBox::information(widget, "LoginBox", tr("The evaluation certificate has been successfully applied. Enjoy your free trial!"));
 			else
 			{
 				QString Message = tr("Thank you for supporting the development of Sandboxie-Plus.");
 				if (g_CertInfo.type == eCertEntryPatreon)
 					Message += tr("\nThis is a temporary Patreon certificate, valid for 3 months. "
 						"Once it nears expiration, you can obtain a new certificate online that will be valid for the full term.");
-				QMessageBox::information(widget, "Sandboxie-Plus", Message);
+				QMessageBox::information(widget, "LoginBox", Message);
 			}
 		}
 
@@ -3816,7 +3816,7 @@ bool CSettingsWindow::TryRefreshCert(QWidget* parent, QObject* receiver, const c
 	if (theConf->GetInt("Options/AskCertRefresh", -1) != 1)
 	{
 		bool State = false;
-		if(CCheckableMessageBox::question(parent, "Sandboxie-Plus", tr("A mandatory security update for your Sandboxie-Plus Supporter Certificate is required. Would you like to download the updated certificate now?")
+		if(CCheckableMessageBox::question(parent, "LoginBox", tr("A mandatory security update for your Sandboxie-Plus Supporter Certificate is required. Would you like to download the updated certificate now?")
 			, tr("Auto update in future"), &State, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::Yes, QMessageBox::Information) != QDialogButtonBox::Yes)
 			return false;
 
