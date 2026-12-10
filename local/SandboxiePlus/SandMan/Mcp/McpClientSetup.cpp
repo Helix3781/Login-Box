@@ -81,16 +81,16 @@ QList<CMcpClientSetup::SClient> CMcpClientSetup::Detect()
 	}
 	{
 		SClient Client;
-		Client.Id = "sbie-box-cli";
-		Client.Name = QObject::tr("Command line (sbie-box)");
+		Client.Id = "loginbox-cli";
+		Client.Name = QObject::tr("Command line (loginbox)");
 		Client.Kind = eManual;
 		Client.Note = QObject::tr("The same operations without an agent: "
-			"sbie-box list | status <box> | snapshots <box> | restore <box> <n> | "
+			"loginbox list | status <box> | snapshots <box> | restore <box> <n> | "
 			"take <box> | boot <box> [--exe <path>] | run <box> --exe <path> | "
 			"stop <box> | create <box> --type standard|app | delete <box>. "
 			"Every command prints JSON.");
 		Client.bDetected = QFile::exists(
-			QDir::toNativeSeparators(QApplication::applicationDirPath() + "/sbie-box.exe"));
+			QDir::toNativeSeparators(QApplication::applicationDirPath() + "/loginbox.exe"));
 		Clients.append(Client);
 	}
 
