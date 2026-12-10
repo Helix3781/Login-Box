@@ -215,7 +215,7 @@ void CBoxTransferDialog::accept()
 		if (!Location.isEmpty() && Location != m_pBoxLocation->itemText(0)) {
 
 			if (Location.left(2) == "\\\\") {
-				QMessageBox::critical(this, "Sandboxie-Plus", tr("A sandbox cannot be located on a network share, please select a local folder."));
+				QMessageBox::critical(this, "LoginBox", tr("A sandbox cannot be located on a network share, please select a local folder."));
 				return;
 			}
 
@@ -223,7 +223,7 @@ void CBoxTransferDialog::accept()
 			Folder.remove(QRegularExpression("\\\\?%SANDBOX%\\\\?$", QRegularExpression::CaseInsensitiveOption));
 			int offset = Folder.left(4) == "\\??\\" ? 4 : 0;
 			if (Folder.length() < offset + 4) {
-				QMessageBox::critical(this, "Sandboxie-Plus", tr("A sandbox cannot be located at the root of a partition, please select a folder."));
+				QMessageBox::critical(this, "LoginBox", tr("A sandbox cannot be located at the root of a partition, please select a folder."));
 				return;
 			}
 		}
@@ -596,7 +596,7 @@ static void ExportMultiBoxesAsync(const CSbieProgressPtr& pProgress, const QStri
 void ExportMultiBoxes(QWidget* parent, const QList<CSandBoxPtr>& SandBoxes)
 {
 	if (!CArchive::IsInit()) {
-		QMessageBox::critical(parent, "Sandboxie-Plus", CBoxTransferDialog::tr("7-Zip library is not available."));
+		QMessageBox::critical(parent, "LoginBox", CBoxTransferDialog::tr("7-Zip library is not available."));
 		return;
 	}
 
@@ -611,7 +611,7 @@ void ExportMultiBoxes(QWidget* parent, const QList<CSandBoxPtr>& SandBoxes)
 		if (!pBoxEx) return;
 
 		if (theAPI->HasProcesses(pBoxEx->GetName())) {
-			QMessageBox::warning(parent, "Sandboxie-Plus", CBoxTransferDialog::tr("Cannot export: Sandbox has running processes."));
+			QMessageBox::warning(parent, "LoginBox", CBoxTransferDialog::tr("Cannot export: Sandbox has running processes."));
 			return;
 		}
 
@@ -630,12 +630,12 @@ void ExportMultiBoxes(QWidget* parent, const QList<CSandBoxPtr>& SandBoxes)
 		exportSeparateFiles = dlg.ExportSeparateFiles();
 
 		if (selectedBoxes.isEmpty() && !exportGlobalConfig) {
-			QMessageBox::information(parent, "Sandboxie-Plus", CBoxTransferDialog::tr("Nothing selected for export."));
+			QMessageBox::information(parent, "LoginBox", CBoxTransferDialog::tr("Nothing selected for export."));
 			return;
 		}
 
 		if (exportSeparateFiles && selectedBoxes.isEmpty()) {
-			QMessageBox::information(parent, "Sandboxie-Plus", CBoxTransferDialog::tr("No boxes selected for separate file export."));
+			QMessageBox::information(parent, "LoginBox", CBoxTransferDialog::tr("No boxes selected for separate file export."));
 			return;
 		}
 
@@ -681,7 +681,7 @@ void ExportMultiBoxes(QWidget* parent, const QList<CSandBoxPtr>& SandBoxes)
 
 		// Check running processes (skip for single box - already checked above)
 		if (SandBoxes.size() > 1 && theAPI->HasProcesses(boxName)) {
-			int ret = QMessageBox::warning(parent, "Sandboxie-Plus",
+			int ret = QMessageBox::warning(parent, "LoginBox",
 				CBoxTransferDialog::tr("Sandbox '%1' has running processes. Skip it?").arg(boxDisplayName),
 				QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
 			if (ret == QMessageBox::Cancel) return;
@@ -702,7 +702,7 @@ void ExportMultiBoxes(QWidget* parent, const QList<CSandBoxPtr>& SandBoxes)
 				CBoxImageWindow window(CBoxImageWindow::eMount, parent);
 				window.setWindowTitle(CBoxTransferDialog::tr("Mount '%1' for Export").arg(boxDisplayName));
 				if (theGUI->SafeExec(&window) != QDialog::Accepted) {
-					int ret = QMessageBox::warning(parent, "Sandboxie-Plus",
+					int ret = QMessageBox::warning(parent, "LoginBox",
 						CBoxTransferDialog::tr("Encrypted sandbox '%1' is not mounted. Skip it?").arg(boxDisplayName),
 						QMessageBox::Yes | QMessageBox::Cancel);
 					if (ret == QMessageBox::Cancel) return;
@@ -713,7 +713,7 @@ void ExportMultiBoxes(QWidget* parent, const QList<CSandBoxPtr>& SandBoxes)
 				if (needsRemount) {
 					SB_STATUS Status = pBoxEx->ImBoxUnmount();
 					if (Status.IsError()) {
-						QMessageBox::warning(parent, "Sandboxie-Plus",
+						QMessageBox::warning(parent, "LoginBox",
 							CBoxTransferDialog::tr("Failed to unmount '%1' for remounting.").arg(boxDisplayName));
 						continue;
 					}
@@ -723,7 +723,7 @@ void ExportMultiBoxes(QWidget* parent, const QList<CSandBoxPtr>& SandBoxes)
 				// iProtect=2 means don't require admin privileges (admin_only=0)
 				SB_STATUS Status = pBoxEx->ImBoxMount(window.GetPassword(), IsElevated() ? 1 : 2, true);
 				if (Status.IsError()) {
-					QMessageBox::warning(parent, "Sandboxie-Plus",
+					QMessageBox::warning(parent, "LoginBox",
 						CBoxTransferDialog::tr("Failed to mount encrypted sandbox '%1'.").arg(boxDisplayName));
 					continue;
 				}
@@ -1205,7 +1205,7 @@ static bool ScanArchive(QWidget* parent, const QString& path, SArchiveInfo& info
 			Archive.SetPassword(window.GetPassword());
 			Ret = Archive.Open();
 			if (Ret != ERR_7Z_OK) {
-				QMessageBox::critical(parent, "Sandboxie-Plus", CBoxTransferDialog::tr("Failed to open archive, wrong password?"));
+				QMessageBox::critical(parent, "LoginBox", CBoxTransferDialog::tr("Failed to open archive, wrong password?"));
 				continue;
 			}
 			info.Password = window.GetPassword();
@@ -1215,7 +1215,7 @@ static bool ScanArchive(QWidget* parent, const QString& path, SArchiveInfo& info
 	}
 
 	if (Ret != ERR_7Z_OK) {
-		QMessageBox::critical(parent, "Sandboxie-Plus", CBoxTransferDialog::tr("Failed to open archive (%1): %2").arg(path).arg(Ret));
+		QMessageBox::critical(parent, "LoginBox", CBoxTransferDialog::tr("Failed to open archive (%1): %2").arg(path).arg(Ret));
 		return false;
 	}
 
@@ -1270,7 +1270,7 @@ static bool ScanArchive(QWidget* parent, const QString& path, SArchiveInfo& info
 QStringList ImportMultiBoxes(QWidget* parent)
 {
 	if (!CArchive::IsInit()) {
-		QMessageBox::critical(parent, "Sandboxie-Plus", CBoxTransferDialog::tr("7-Zip library is not available."));
+		QMessageBox::critical(parent, "LoginBox", CBoxTransferDialog::tr("7-Zip library is not available."));
 		return QStringList();
 	}
 
@@ -1313,7 +1313,7 @@ QStringList ImportMultiBoxes(QWidget* parent)
 	}
 
 	if (allBoxes.isEmpty() && !hasAnyGlobalConfig) {
-		QMessageBox::information(parent, "Sandboxie-Plus", CBoxTransferDialog::tr("The selected archives do not contain any sandbox data."));
+		QMessageBox::information(parent, "LoginBox", CBoxTransferDialog::tr("The selected archives do not contain any sandbox data."));
 		return QStringList();
 	}
 
@@ -1328,7 +1328,7 @@ QStringList ImportMultiBoxes(QWidget* parent)
 	QString importLocation = dlg.GetImportLocation();
 
 	if (importEntries.isEmpty() && !importGlobalConfig) {
-		QMessageBox::information(parent, "Sandboxie-Plus", CBoxTransferDialog::tr("Nothing selected for import."));
+		QMessageBox::information(parent, "LoginBox", CBoxTransferDialog::tr("Nothing selected for import."));
 		return QStringList();
 	}
 
@@ -1339,7 +1339,7 @@ QStringList ImportMultiBoxes(QWidget* parent)
 
 	for (auto it = importNameCounts.constBegin(); it != importNameCounts.constEnd(); ++it) {
 		if (it.value() > 1) {
-			QMessageBox::warning(parent, "Sandboxie-Plus",
+			QMessageBox::warning(parent, "LoginBox",
 				CBoxTransferDialog::tr("Cannot import multiple boxes with the same name '%1'. Please rename them first.").arg(it.key()));
 			return QStringList();
 		}
@@ -1356,7 +1356,7 @@ QStringList ImportMultiBoxes(QWidget* parent)
 		// Check if box already exists
 		CSandBoxPtr pExisting = theAPI->GetBoxByName(entry.ImportName);
 		if (!pExisting.isNull()) {
-			int ret = QMessageBox::warning(parent, "Sandboxie-Plus",
+			int ret = QMessageBox::warning(parent, "LoginBox",
 				CBoxTransferDialog::tr("Sandbox '%1' already exists. Its configuration will be overwritten. Continue?").arg(entry.ImportName),
 				QMessageBox::Yes | QMessageBox::No);
 			if (ret != QMessageBox::Yes)
