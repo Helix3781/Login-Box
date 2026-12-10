@@ -436,7 +436,7 @@ void CAccountManagerWindow::OnSwitchPackage()
 
 	bool bOk = false;
 	QString Password = QInputDialog::getText(this, "切换账号",
-		"请输入账号包密码：", QLineEdit::Password, QString(), &bOk);
+		"密码（可选，留空则明文包）：", QLineEdit::Password, QString(), &bOk);
 	if (!bOk)
 		return;
 
@@ -464,7 +464,7 @@ void CAccountManagerWindow::OnExportPackage()
 
 	bool bOk = false;
 	QString Password = QInputDialog::getText(this, "导出账号包",
-		"请输入当前账号包密码：", QLineEdit::Password, QString(), &bOk);
+		"密码（可选，留空则明文包）：", QLineEdit::Password, QString(), &bOk);
 	if (!bOk)
 		return;
 
@@ -485,7 +485,7 @@ void CAccountManagerWindow::OnImportPackage()
 
 	bool bOk = false;
 	QString Password = QInputDialog::getText(this, "导入账号包",
-		"请输入账号包密码：", QLineEdit::Password, QString(), &bOk);
+		"密码（可选，留空则明文包）：", QLineEdit::Password, QString(), &bOk);
 	if (!bOk)
 		return;
 
