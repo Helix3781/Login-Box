@@ -26,6 +26,7 @@ static inline QString SbieView__L(const char* Utf8) { return QString::fromUtf8(U
 #include "../MiscHelpers/Archive/Archive.h"
 #include "../Windows/SettingsWindow.h"
 #include "../Windows/AccountManagerWindow.h"
+#include "../Windows/LinkManagerWindow.h"
 #include "../Windows/CompressDialog.h"
 #include "../Windows/ExtractDialog.h"
 #include "../Windows/RenameSandboxDialog.h"
@@ -247,6 +248,7 @@ void CSbieView::CreateMenu()
 		m_pMenuRegEdit = m_pMenuContent->addAction(CSandMan::GetIcon("RegEdit"), tr("Open Registry"), this, SLOT(OnSandBoxAction()));
 	m_pMenuSnapshots = m_pMenuBox->addAction(CSandMan::GetIcon("Snapshots"), tr("Snapshots Manager"), this, SLOT(OnSandBoxAction()));
 	m_pMenuAccountMgr = m_pMenuBox->addAction(CSandMan::GetIcon("Users"), SbieView__L("\xe8\xb4\xa6\xe5\x8f\xb7\xe7\xae\xa1\xe7\x90\x86"), this, SLOT(OnBoxAccountManager()));
+	m_pMenuLinkMgr = m_pMenuBox->addAction(CSandMan::GetIcon("Network"), SbieView__L("\xe5\x85\xb1\xe4\xba\xab\xe5\x8d\xb7\xe4\xb8\x8e\xe6\x9c\x8d\xe5\x8a\xa1"), this, SLOT(OnBoxLinkManager()));
 	m_pMenuBox->addSeparator();
 	m_pMenuOptions = m_pMenuBox->addAction(CSandMan::GetIcon("Options"), tr("Sandbox Options"), this, SLOT(OnSandBoxAction()));
 	QFont f = m_pMenuOptions->font();
@@ -1718,6 +1720,13 @@ void CSbieView::OnBoxAccountManager()
 	if (m_CurSandBoxes.isEmpty())
 		return;
 	CAccountManagerWindow::ShowAccountManager(m_CurSandBoxes.first()->GetName(), this);
+}
+
+void CSbieView::OnBoxLinkManager()
+{
+	if (m_CurSandBoxes.isEmpty())
+		return;
+	CLinkManagerWindow::ShowLinkManager(m_CurSandBoxes.first()->GetName(), this);
 }
 
 void CSbieView::OnSandBoxAction(QAction* pAction)
