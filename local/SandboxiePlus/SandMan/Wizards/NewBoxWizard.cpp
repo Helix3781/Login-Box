@@ -223,7 +223,7 @@ SB_STATUS CNewBoxWizard::TryToCreateBox()
 		    		// LoginBox: keep standard isolation, only attach our local template. Template
                 // is a multi-value key, so this must be AppendText (SetText would wipe the
                 // default templates written by the box defaults above).
-		    		EnsureLoginBoxAITemplate();
+		    		theAPI->EnsureLoginBoxAITemplate();
 		    		pBox->AppendText("Template", "Local_LoginBoxAI");
 		    		break;
 		    		break;

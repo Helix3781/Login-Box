@@ -1472,7 +1472,7 @@ void COptionsWindow::OnBoxTypChanged()
 		ui.chkNoSecurityFiltering->setChecked(false);
 		ui.chkSecurityMode->setChecked(false);
 		ui.chkPrivacy->setChecked(false);
-		EnsureLoginBoxAITemplate();
+		theAPI->EnsureLoginBoxAITemplate();
 		SetTemplate("Local_LoginBoxAI", true);
 		break;
 	case CSandBoxPlus::eAppBoxPlus:

@@ -28,6 +28,10 @@ public:
 	QString					MkNewGuidName();
 	static bool				IsGuidBoxName(const QString& Name);
 
+	// LoginBox: create [Template_Local_LoginBoxAI] before a box references it - a box
+	// pointing at a missing template is silently ignored, losing the V8 heap limit.
+	void					EnsureLoginBoxAITemplate();
+
 	virtual void			StopMonitor();
 
 	virtual SB_RESULT(quint32) RunStart(const QString& BoxName, const QString& Command, EStartFlags Flags = eStartDefault, const QString& WorkingDir = QString(), QProcess* pProcess = NULL);
@@ -289,9 +293,6 @@ public:
 	virtual void Reset();
 
 	QList<QVariantMap> GetUpdates();
-
-	// LoginBox: create [Template_Local_LoginBoxAI] if a box is about to reference it.
-	void EnsureLoginBoxAITemplate();
 
 	bool CheckUpdates(const QString& Value);
 
