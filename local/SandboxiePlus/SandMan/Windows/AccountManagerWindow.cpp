@@ -4,6 +4,7 @@
 
 #include <QComboBox>
 #include <QFileDialog>
+#include <QFont>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -100,6 +101,23 @@ void CAccountManagerWindow::BuildLayout()
 		<< "包名" << "显示名" << "手机号" << "版本" << "日期" << "大小" << "密码提示");
 	m_pTabs->addTab(m_pPackageTree, "账号包");
 
+	// V3 操作链：比较 -> 绑定 -> 提取（位于快照账号 Tab 下方的独立一行）
+	QHBoxLayout* pSnapRow = new QHBoxLayout();
+	m_pBtnCompare = new QPushButton("比较", this);
+	connect(m_pBtnCompare, &QPushButton::clicked, this, &CAccountManagerWindow::OnCompareSnapshots);
+	pSnapRow->addWidget(m_pBtnCompare);
+
+	m_pBtnBind = new QPushButton("绑定", this);
+	connect(m_pBtnBind, &QPushButton::clicked, this, &CAccountManagerWindow::OnBindAccount);
+	m_pBtnBind->setEnabled(false); // 需先比较出账号
+	pSnapRow->addWidget(m_pBtnBind);
+
+	m_pBtnExtract = new QPushButton("提取", this);
+	connect(m_pBtnExtract, &QPushButton::clicked, this, &CAccountManagerWindow::OnExtractAccount);
+	m_pBtnExtract->setEnabled(false); // 需先绑定账号信息
+	pSnapRow->addWidget(m_pBtnExtract);
+	pSnapRow->addStretch(1);
+
 	QHBoxLayout* pRow1 = new QHBoxLayout();
 	m_pBtnSaveSnap = new QPushButton("保存选中快照账号为包", this);
 	connect(m_pBtnSaveSnap, &QPushButton::clicked, this, &CAccountManagerWindow::OnSaveSnapshot);
@@ -138,6 +156,7 @@ void CAccountManagerWindow::BuildLayout()
 	QVBoxLayout* pMain = new QVBoxLayout(this);
 	pMain->addWidget(pTop);
 	pMain->addWidget(m_pTabs, 1);
+	pMain->addLayout(pSnapRow);
 	pMain->addLayout(pRow1);
 	pMain->addLayout(pRow2);
 	pMain->addWidget(m_pStatus);
@@ -192,56 +211,90 @@ void CAccountManagerWindow::LoadSnapshots()
 {
 	m_pSnapTree->clear();
 
+	// 每次刷新都重置比较/绑定/提取链路状态，避免跨箱误用旧的 base/live/hash
+	m_Snapshots = QJsonArray();
+	m_DiffAccounts = QJsonArray();
+	m_BaseId.clear();
+	m_LiveId.clear();
+	m_BoundHash.clear();
+	m_BoundDisplayName.clear();
+	m_BoundPhone.clear();
+	m_pBtnBind->setEnabled(false);
+	m_pBtnExtract->setEnabled(false);
+
 	QString Box = CurrentBoxName();
 	if (Box.isEmpty()) {
-		SetStatus("未指定隔离箱，无法读取快照账号。请从箱列表右键选择“账号管理”。", true);
+		SetStatus("未指定隔离箱，无法读取账号信息。请从箱列表右键选择“账号管理”。", true);
 		return;
 	}
 
-	SetStatus("正在读取快照与各快照内账号...");
+	SetStatus("正在读取本体与账号（快照聚合）...");
 	QJsonObject Result = ExecCommand(QStringList() << "account" << "snapshots" << Box);
 	if (Result.isEmpty())
 		return;
 
-	QString CurrentId = Result["current"].toString();
-	QJsonArray Snaps = Result["snapshots"].toArray();
-	int iAccounts = 0;
-	for (int i = 0; i < Snaps.size(); ++i) {
-		QJsonObject Snap = Snaps[i].toObject();
+	// V3：后端返回 1 个 base + 按 hash 去重的 accounts；snapshots 仅保留作快照明细
+	m_Snapshots = Result["snapshots"].toArray();
+	m_LiveId = Result["current"].toString();
+	QJsonObject Base = Result["base"].toObject();
+	m_BaseId = Base["id"].toString();
+	if (m_BaseId.isEmpty() && !m_Snapshots.isEmpty())
+		m_BaseId = m_Snapshots.first().toObject()["id"].toString();
 
-		QString SnapLabel = Snap["name"].toString();
-		if (Snap["isCurrent"].toBool())
-			SnapLabel += QString("  [当前]");
-		if (Snap["accounts"].toArray().isEmpty())
-			SnapLabel += QString("  （干净基础）");
+	QString BaseName = Base["name"].toString();
+	if (BaseName.isEmpty())
+		BaseName = "本体";
+	QString BaseLabel = QString("本体：%1").arg(BaseName);
+	if (Base["isCurrent"].toBool() || (!m_LiveId.isEmpty() && m_BaseId == m_LiveId))
+		BaseLabel += "  [当前]";
 
-		QTreeWidgetItem* pSnapItem = new QTreeWidgetItem(m_pSnapTree);
-		pSnapItem->setText(0, SnapLabel);
-		pSnapItem->setData(0, Qt::UserRole, QString("snap:%1").arg(Snap["id"].toString()));
-		QFont SnapFont = pSnapItem->font(0);
-		SnapFont.setBold(true);
-		pSnapItem->setFont(0, SnapFont);
+	QTreeWidgetItem* pBaseItem = new QTreeWidgetItem(m_pSnapTree);
+	pBaseItem->setText(0, BaseLabel);
+	pBaseItem->setData(0, Qt::UserRole, "base");
+	QFont BaseFont = pBaseItem->font(0);
+	BaseFont.setBold(true);
+	pBaseItem->setFont(0, BaseFont);
 
-		QJsonArray Accs = Snap["accounts"].toArray();
-		for (int j = 0; j < Accs.size(); ++j) {
-			QJsonObject Acc = Accs[j].toObject();
-			QTreeWidgetItem* pAccItem = new QTreeWidgetItem(pSnapItem);
-			pAccItem->setText(0, QString("  ├ 快照%1").arg(Snap["id"].toString()));
-			pAccItem->setText(1, Acc["displayName"].toString());
-			pAccItem->setText(2, Acc["phone"].toString());
-			pAccItem->setText(3, Acc["hash"].toString().left(8));
-			pAccItem->setText(4, Acc["files"].toString());
-			pAccItem->setText(5, FormatSize64(Acc["bytes"].toVariant().toLongLong()));
-			pAccItem->setText(6, Snap["isCurrent"].toBool() ? "当前所在" : "已封存");
-			// UserRole 存 hash，第二级存快照 id（用于 --snapshot 打包）
-			pAccItem->setData(0, Qt::UserRole, Acc["hash"].toString());
-			pAccItem->setData(0, Qt::UserRole + 1, Snap["id"].toString());
-			iAccounts++;
-		}
+	QJsonArray Accs = Result["accounts"].toArray();
+	for (int i = 0; i < Accs.size(); ++i) {
+		QJsonObject Acc = Accs[i].toObject();
+
+		QString SourceId = Acc["sourceSnapshot"].toString();
+		QString SourceName = Acc["sourceSnapshotName"].toString();
+
+		QTreeWidgetItem* pAccItem = new QTreeWidgetItem(pBaseItem);
+		pAccItem->setText(0, QString("  ├ 来源快照 %1").arg(SourceId.isEmpty() ? "-" : SourceId));
+		pAccItem->setText(1, Acc["displayName"].toString());
+		pAccItem->setText(2, Acc["phone"].toString());
+		pAccItem->setText(3, Acc["hash"].toString().left(8));
+		pAccItem->setText(4, QString::number(Acc["files"].toVariant().toLongLong()));
+		pAccItem->setText(5, FormatSize64(Acc["bytes"].toVariant().toLongLong()));
+		QString State = Acc["inUse"].toBool() ? "在用" : "已封存";
+		if (!SourceName.isEmpty())
+			State += QString(" · %1").arg(SourceName);
+		pAccItem->setText(6, State);
+		// UserRole 存 hash，UserRole+1 存来源快照 id（兼容“保存选中快照账号为包”）
+		pAccItem->setData(0, Qt::UserRole, Acc["hash"].toString());
+		pAccItem->setData(0, Qt::UserRole + 1, SourceId);
 	}
-	m_pSnapTree->expandAll();
+
+	// 折叠的“快照明细”：仅展示原始 snapshots，账号已在上方按 hash 聚合呈现
+	QTreeWidgetItem* pDetailRoot = new QTreeWidgetItem(m_pSnapTree);
+	pDetailRoot->setText(0, "快照明细（原始）");
+	pDetailRoot->setData(0, Qt::UserRole, "details");
+	for (int i = 0; i < m_Snapshots.size(); ++i) {
+		QJsonObject Snap = m_Snapshots[i].toObject();
+		QTreeWidgetItem* pSnapItem = new QTreeWidgetItem(pDetailRoot);
+		pSnapItem->setText(0, QString("快照 %1：%2")
+			.arg(Snap["id"].toString()).arg(Snap["name"].toString()));
+		pSnapItem->setText(6, Snap["isCurrent"].toBool() ? "当前" : "");
+		pSnapItem->setData(0, Qt::UserRole, QString("snap:%1").arg(Snap["id"].toString()));
+	}
+	pDetailRoot->setExpanded(false);
+	pBaseItem->setExpanded(true);
+
 	m_pSnapTree->header()->resizeSections(QHeaderView::ResizeToContents);
-	SetStatus(QString("快照读取完成：%1 个快照，共发现 %2 个账号。").arg(Snaps.size()).arg(iAccounts));
+	SetStatus(QString("1 个本体 · %1 个账号（已去重）").arg(Accs.size()));
 }
 
 QString CAccountManagerWindow::SelectedSnapshot() const
@@ -574,4 +627,216 @@ void CAccountManagerWindow::OnUpgradeFinish()
 		return;
 
 	SetStatus(QString("隔离箱“%1”升级核对完成。").arg(Box));
+}
+
+// 比较：选基准/目标快照 -> account diff -> 弹窗列出白名单内的候选差异文件与账号
+void CAccountManagerWindow::OnCompareSnapshots()
+{
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法比较快照。", true);
+		return;
+	}
+	if (m_Snapshots.isEmpty()) {
+		SetStatus("请先刷新“快照账号”页，再执行比较。", true);
+		return;
+	}
+
+	QStringList SnapChoices;
+	QString BaseChoice, LiveChoice;
+	for (int i = 0; i < m_Snapshots.size(); ++i) {
+		QJsonObject Snap = m_Snapshots[i].toObject();
+		QString Id = Snap["id"].toString();
+		QString Label = QString("快照 %1：%2").arg(Id).arg(Snap["name"].toString());
+		SnapChoices.append(Label);
+		if (Id == m_BaseId)
+			BaseChoice = Label;
+		if (Id == m_LiveId)
+			LiveChoice = Label;
+	}
+	if (SnapChoices.isEmpty()) {
+		SetStatus("没有可比较的快照，请先刷新。", true);
+		return;
+	}
+	if (BaseChoice.isEmpty())
+		BaseChoice = SnapChoices.first();
+	if (LiveChoice.isEmpty())
+		LiveChoice = SnapChoices.last();
+
+	bool bOk = false;
+	QString SelectedBase = QInputDialog::getItem(this, "比较快照",
+		"选择基准快照（本体）：", SnapChoices, SnapChoices.indexOf(BaseChoice), false, &bOk);
+	if (!bOk || SelectedBase.isEmpty())
+		return;
+	QString SelectedLive = QInputDialog::getItem(this, "比较快照",
+		"选择目标快照（当前）：", SnapChoices, SnapChoices.indexOf(LiveChoice), false, &bOk);
+	if (!bOk || SelectedLive.isEmpty())
+		return;
+
+	// 由展示文案反查快照 id（文案由 id + name 拼出，不会传回后端原文）
+	QString NewBase, NewLive;
+	for (int i = 0; i < m_Snapshots.size(); ++i) {
+		QJsonObject Snap = m_Snapshots[i].toObject();
+		QString Label = QString("快照 %1：%2").arg(Snap["id"].toString()).arg(Snap["name"].toString());
+		if (Label == SelectedBase)
+			NewBase = Snap["id"].toString();
+		if (Label == SelectedLive)
+			NewLive = Snap["id"].toString();
+	}
+	if (NewBase.isEmpty() || NewLive.isEmpty()) {
+		SetStatus("快照选择无效，请重试。", true);
+		return;
+	}
+	m_BaseId = NewBase;
+	m_LiveId = NewLive;
+
+	SetStatus("正在比较快照，筛选账号信息文件差异...");
+	// account diff <box> <base-id> <live-id>
+	QJsonObject Result = ExecCommand(QStringList()
+		<< "account" << "diff" << Box << m_BaseId << m_LiveId);
+	if (Result.isEmpty())
+		return;
+
+	m_DiffAccounts = Result["accountsInDiff"].toArray();
+	m_BoundHash.clear();
+	m_BoundDisplayName.clear();
+	m_BoundPhone.clear();
+	m_pBtnExtract->setEnabled(false);
+	m_pBtnBind->setEnabled(!m_DiffAccounts.isEmpty());
+
+	QStringList Detail;
+	Detail << QString("差异统计：新增 %1 / 删除 %2 / 修改 %3")
+		.arg(Result["added"].toVariant().toInt())
+		.arg(Result["removed"].toVariant().toInt())
+		.arg(Result["changed"].toVariant().toInt());
+	Detail << QString("候选账号信息文件：%1 个，合计 %2")
+		.arg(Result["candidateCount"].toVariant().toInt())
+		.arg(FormatSize64(Result["candidateBytes"].toVariant().toLongLong()));
+	Detail << "--- 差异文件路径（白名单内）---";
+	QJsonArray Paths = Result["candidatePaths"].toArray();
+	const int MaxShown = qMin(Paths.size(), 500);
+	for (int i = 0; i < MaxShown; ++i)
+		Detail << QString("%1. %2").arg(i + 1).arg(Paths[i].toString());
+	if (Paths.size() > MaxShown)
+		Detail << QString("…（共 %1 条，仅显示前 %2 条）").arg(Paths.size()).arg(MaxShown);
+	Detail << "--- 差异中的账号 ---";
+	for (int i = 0; i < m_DiffAccounts.size(); ++i) {
+		QJsonObject Acc = m_DiffAccounts[i].toObject();
+		Detail << QString("%1 | %2 | %3 | %4 个文件 | %5")
+			.arg(Acc["displayName"].toString())
+			.arg(Acc["phone"].toString())
+			.arg(Acc["hash"].toString())
+			.arg(Acc["files"].toVariant().toInt())
+			.arg(FormatSize64(Acc["bytes"].toVariant().toLongLong()));
+	}
+	if (m_DiffAccounts.isEmpty())
+		Detail << "（无）";
+
+	QMessageBox Msg(this);
+	Msg.setIcon(QMessageBox::Information);
+	Msg.setWindowTitle("快照比较结果");
+	Msg.setText(QString("基准快照：%1\n目标快照：%2\n候选账号信息文件：%3 个，账号：%4 个")
+		.arg(m_BaseId).arg(m_LiveId)
+		.arg(Result["candidateCount"].toVariant().toInt())
+		.arg(m_DiffAccounts.size()));
+	Msg.setDetailedText(Detail.join("\n"));
+	Msg.exec();
+
+	SetStatus(QString("比较完成：%1 个候选账号信息文件，%2 个账号可绑定。")
+		.arg(Result["candidateCount"].toVariant().toInt()).arg(m_DiffAccounts.size()));
+}
+
+// 绑定：从比较结果里选账号 -> account bind -> 记住 hash 并启用“提取”
+void CAccountManagerWindow::OnBindAccount()
+{
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法绑定账号信息。", true);
+		return;
+	}
+	if (m_BaseId.isEmpty() || m_LiveId.isEmpty()) {
+		SetStatus("请先执行“比较”，再绑定账号信息。", true);
+		return;
+	}
+	if (m_DiffAccounts.isEmpty()) {
+		SetStatus("比较结果中没有可绑定的账号。", true);
+		return;
+	}
+
+	QStringList Choices;
+	for (int i = 0; i < m_DiffAccounts.size(); ++i) {
+		QJsonObject Acc = m_DiffAccounts[i].toObject();
+		Choices << QString("%1 / %2 / %3")
+			.arg(Acc["displayName"].toString())
+			.arg(Acc["phone"].toString())
+			.arg(Acc["hash"].toString().left(8));
+	}
+
+	bool bOk = false;
+	QString Choice = QInputDialog::getItem(this, "绑定账号信息",
+		"选择要绑定的账号：", Choices, 0, false, &bOk);
+	if (!bOk || Choice.isEmpty())
+		return;
+	int Index = Choices.indexOf(Choice);
+	if (Index < 0 || Index >= m_DiffAccounts.size())
+		return;
+	QJsonObject Acc = m_DiffAccounts[Index].toObject();
+	QString Hash = Acc["hash"].toString();
+	if (Hash.isEmpty()) {
+		SetStatus("所选账号缺少 hash，无法绑定。", true);
+		return;
+	}
+
+	SetStatus("正在绑定账号信息...");
+	// account bind <box> <base-id> <live-id> <hash>
+	QJsonObject Result = ExecCommand(QStringList()
+		<< "account" << "bind" << Box << m_BaseId << m_LiveId << Hash);
+	if (Result.isEmpty())
+		return;
+
+	m_BoundHash = Result["hash"].toString();
+	if (m_BoundHash.isEmpty())
+		m_BoundHash = Hash;
+	m_BoundDisplayName = Result["displayName"].toString();
+	if (m_BoundDisplayName.isEmpty())
+		m_BoundDisplayName = Acc["displayName"].toString();
+	m_BoundPhone = Result["phone"].toString();
+	if (m_BoundPhone.isEmpty())
+		m_BoundPhone = Acc["phone"].toString();
+
+	m_pBtnExtract->setEnabled(!m_BoundHash.isEmpty());
+	SetStatus(QString("已绑定账号信息：%1/%2").arg(m_BoundDisplayName).arg(m_BoundPhone));
+}
+
+// 提取：account extract -> 生成账号信息文件 -> 刷新账号包列表并报包大小
+void CAccountManagerWindow::OnExtractAccount()
+{
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法提取账号信息文件。", true);
+		return;
+	}
+	if (m_BoundHash.isEmpty() || m_BaseId.isEmpty() || m_LiveId.isEmpty()) {
+		SetStatus("请先比较并绑定账号信息，再执行提取。", true);
+		return;
+	}
+
+	bool bOk = false;
+	QString Password = QInputDialog::getText(this, "提取账号信息文件",
+		QString("密码（可选，留空则明文包）："), QLineEdit::Password, QString(), &bOk);
+	if (!bOk)
+		return;
+
+	SetStatus("正在提取账号信息文件...");
+	// account extract <box> <base-id> <live-id> <hash>（密码走环境变量，不进 argv）
+	QJsonObject Result = ExecCommand(QStringList()
+		<< "account" << "extract" << Box << m_BaseId << m_LiveId << m_BoundHash, Password);
+	if (Result.isEmpty())
+		return;
+
+	// LoadPackages() 会改写状态栏，因此包大小提示必须放在它之后
+	LoadPackages();
+	QString FileName = Result["file"].toString();
+	qint64 Bytes = Result["bytes"].toVariant().toLongLong();
+	SetStatus(QString("已提取账号信息文件：%1（%2）").arg(FileName).arg(FormatSize64(Bytes)));
 }

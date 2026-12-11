@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QtWidgets/QDialog>
+#include <QJsonArray>
 #include <QJsonObject>
 
 class CAccountBridge;
@@ -43,6 +44,9 @@ private slots:
 	void	OnImportPackage();		// 导入账号包文件
 	void	OnUpgradePrepare();		// 升级准备
 	void	OnUpgradeFinish();		// 升级核对
+	void	OnCompareSnapshots();	// 比较：选两个快照，调 account diff 展示差异文件与账号
+	void	OnBindAccount();		// 绑定：从比较结果选账号，调 account bind
+	void	OnExtractAccount();		// 提取：调 account extract 生成账号信息文件
 
 private:
 	void	BuildLayout();
@@ -72,6 +76,18 @@ private:
 	QPushButton*	m_pBtnImport;
 	QPushButton*	m_pBtnPrepare;
 	QPushButton*	m_pBtnFinish;
+	QPushButton*	m_pBtnCompare;	// 比较
+	QPushButton*	m_pBtnBind;		// 绑定
+	QPushButton*	m_pBtnExtract;	// 提取（绑定前禁用）
+
+	// V3 账号模型：1 本体 + N 账号，快照链仅作内部比较用途
+	QJsonArray		m_Snapshots;		// account snapshots 返回的原始 snapshots（供比较选择）
+	QJsonArray		m_DiffAccounts;		// 上一次 account diff 的 accountsInDiff
+	QString			m_BaseId;			// 比较基准快照 id（默认 base）
+	QString			m_LiveId;			// 比较目标快照 id（默认 current）
+	QString			m_BoundHash;		// 已绑定账号信息的 hash（非空才允许提取）
+	QString			m_BoundDisplayName;
+	QString			m_BoundPhone;
 
 	QLabel*			m_pStatus;
 };
