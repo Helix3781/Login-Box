@@ -290,6 +290,9 @@ public:
 
 	QList<QVariantMap> GetUpdates();
 
+	// LoginBox: create [Template_Local_LoginBoxAI] if a box is about to reference it.
+	void EnsureLoginBoxAITemplate();
+
 	bool CheckUpdates(const QString& Value);
 
 protected:

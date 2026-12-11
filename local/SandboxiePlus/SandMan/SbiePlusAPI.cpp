@@ -1273,3 +1273,18 @@ bool CSbieTemplatesEx::CheckUpdates(const QString& value)
 	bool bRet = (I != m_Updates.end());
 	return bRet;
 }
+
+// LoginBox: make sure [Template_Local_LoginBoxAI] exists before a box references it.
+// A box pointing at a missing template is silently ignored by the driver, so the AI box
+// would look created but lose its V8 heap limit - the failure is invisible, not loud.
+void CSbiePlusAPI::EnsureLoginBoxAITemplate()
+{
+	const QString Tmpl = "Template_Local_LoginBoxAI";
+	if (!SbieIniGetEx(Tmpl, QString()).isEmpty())
+		return;
+	SbieIniSet(Tmpl, QString(),
+		"Tmpl.Title=LoginBox AI box (Chromium heap 4096)\n"
+		"Tmpl.Class=Local\n"
+		"CustomChromiumFlags=--max-old-space-size=4096");
+}
+
