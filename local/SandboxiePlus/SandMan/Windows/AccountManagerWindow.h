@@ -22,6 +22,7 @@ struct SAccountEntry {
 	QString File;
 	qint64 Files = 0;
 	qint64 Bytes = 0;
+	bool InUse = false;
 };
 
 class CAccountManagerWindow : public QDialog
@@ -42,6 +43,7 @@ private slots:
 	void	OnSwitchPackage();		// 账号包 -> 恢复到当前箱
 	void	OnExportPackage();		// 账号包 -> 导出文件
 	void	OnImportPackage();		// 导入账号包文件
+	void	OnDeletePackage();		// 删除账号包（在用包拒绝，删除前后端自动备份）
 	void	OnUpgradePrepare();		// 升级准备
 	void	OnUpgradeFinish();		// 升级核对
 	void	OnCompareSnapshots();	// 比较：选两个快照，调 account diff 展示差异文件与账号
@@ -74,6 +76,7 @@ private:
 	QPushButton*	m_pBtnSwitch;
 	QPushButton*	m_pBtnExport;
 	QPushButton*	m_pBtnImport;
+	QPushButton*	m_pBtnDelete;	// 删除此包
 	QPushButton*	m_pBtnPrepare;
 	QPushButton*	m_pBtnFinish;
 	QPushButton*	m_pBtnCompare;	// 比较

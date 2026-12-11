@@ -2,6 +2,8 @@
 #include "AccountManagerWindow.h"
 #include "AccountBridge.h"
 
+#include <QBrush>
+#include <QColor>
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFont>
@@ -138,6 +140,10 @@ void CAccountManagerWindow::BuildLayout()
 	m_pBtnImport = new QPushButton("导入", this);
 	connect(m_pBtnImport, &QPushButton::clicked, this, &CAccountManagerWindow::OnImportPackage);
 	pRow1->addWidget(m_pBtnImport);
+
+	m_pBtnDelete = new QPushButton("删除此包", this);
+	connect(m_pBtnDelete, &QPushButton::clicked, this, &CAccountManagerWindow::OnDeletePackage);
+	pRow1->addWidget(m_pBtnDelete);
 	pRow1->addStretch(1);
 
 	QHBoxLayout* pRow2 = new QHBoxLayout();
@@ -403,6 +409,7 @@ void CAccountManagerWindow::LoadPackages()
 		return;
 
 	QJsonArray Accounts = Result["accounts"].toArray();
+	int nInUse = 0;
 
 	// 同一 hash 可能有多份包（手工包 + restore 前自动备份），先统计用于标注
 	QMap<QString, int> HashCount;
@@ -420,11 +427,16 @@ void CAccountManagerWindow::LoadPackages()
 		Entry.Date = Acc["date"].toString();
 		Entry.PasswordHint = Acc["passwordHint"].toString();
 		Entry.Bytes = Acc["bytes"].toVariant().toLongLong();
+		Entry.InUse = Acc["inUse"].toBool();
 
 		QString NameLabel = Entry.Name;
 		QString Hash = Acc["hash"].toString();
 		if (HashCount.value(Hash) > 1)
 			NameLabel += QString("  （同数据 ×%1）").arg(HashCount.value(Hash));
+		if (Entry.InUse) {
+			NameLabel += "  [在用]";
+			++nInUse;
+		}
 
 		QTreeWidgetItem* pItem = new QTreeWidgetItem(m_pPackageTree);
 		pItem->setText(0, NameLabel);
@@ -435,10 +447,17 @@ void CAccountManagerWindow::LoadPackages()
 		pItem->setText(5, FormatSize64(Entry.Bytes));
 		pItem->setText(6, Entry.PasswordHint);
 		pItem->setData(0, Qt::UserRole, Entry.Name);
+		pItem->setData(0, Qt::UserRole + 1, Entry.InUse);
+		if (Entry.InUse) {
+			// 在用包整行浅蓝底，和名称列的 [在用] 标记呼应
+			for (int col = 0; col < 7; ++col)
+				pItem->setBackground(col, QBrush(QColor("#e8f4ff")));
+		}
 	}
 
 	m_pPackageTree->header()->resizeSections(QHeaderView::ResizeToContents);
-	SetStatus(QString("账号包列表读取完成，共 %1 个包。").arg(Accounts.size()));
+	SetStatus(QString("账号包列表读取完成，共 %1 个包（在用 %2 个）")
+		.arg(Accounts.size()).arg(nInUse));
 }
 
 void CAccountManagerWindow::OnSaveAccount()
@@ -568,6 +587,44 @@ void CAccountManagerWindow::OnImportPackage()
 
 	SetStatus(QString("账号包已从 %1 导入。").arg(FilePath));
 	LoadPackages();
+}
+
+// 删除：二次确认后调 account delete（不调 force），后端会先备份到 _deleted_packages
+void CAccountManagerWindow::OnDeletePackage()
+{
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法删除账号包。", true);
+		return;
+	}
+
+	QString Name = SelectedPackageName();
+	if (Name.isEmpty()) {
+		SetStatus("请先在“账号包”页选择一个账号包。", true);
+		return;
+	}
+
+	QTreeWidgetItem* pItem = m_pPackageTree->currentItem();
+	if (pItem && pItem->data(0, Qt::UserRole + 1).toBool()) {
+		QMessageBox::warning(this, "LoginBox",
+			QString("账号包“%1”正在使用中，不能删除。请先切换到其它账号包。").arg(Name));
+		SetStatus(QString("账号包“%1”在用，删除已取消。").arg(Name), true);
+		return;
+	}
+
+	if (QMessageBox::question(this, "LoginBox",
+		QString("将删除账号包 %1 及其 .7z/.meta；删除前会自动复制到 _deleted_packages 备份目录。此操作不可撤销。").arg(Name),
+		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	SetStatus(QString("正在删除账号包“%1”...").arg(Name));
+	QJsonObject Result = ExecCommand(QStringList()
+		<< "account" << "delete" << Name << "--box" << Box);
+	if (Result.isEmpty())
+		return;
+
+	LoadPackages();
+	SetStatus(QString("账号包“%1”已删除（删除前已自动备份到 _deleted_packages）。").arg(Name));
 }
 
 void CAccountManagerWindow::OnUpgradePrepare()
