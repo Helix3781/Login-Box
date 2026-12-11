@@ -133,6 +133,7 @@ CSandBoxPlus::CSandBoxPlus(const QString& BoxName, class CSbieAPI* pAPI) : CSand
 	m_bSecurityEnhanced = false;
 	m_bPrivacyEnhanced = false;
 	m_bApplicationCompartment = false;
+	m_bAIBox = false;
 	m_iUnsecureDebugging = 0;
 	m_bEncryptedAndConfidential = false;
 	m_bRootAccessOpen = false;
@@ -251,6 +252,13 @@ void CSandBoxPlus::UpdateDetails()
 	m_bSecurityEnhanced = m_iUnsecureDebugging == 0 && (GetBool("UseSecurityMode", false));
 	m_bApplicationCompartment = GetBool("NoSecurityIsolation", false);
 	m_bPrivacyEnhanced = !m_bRootAccessOpen && (m_iUnsecureDebugging != 1 || m_bApplicationCompartment) && (GetBool("UsePrivacyMode", false)); // app compartments are inhenrently insecure
+
+	// LoginBox: "AI box" is not an isolation level, it is a standard box carrying our local
+	// template. Cached here so GetTypeImpl() stays as cheap as the other flags - checking the
+	// template list on every GetTypeImpl() call would add one SbieIni query per template.
+	// Template is multi-valued, so GetTemplates() (index walk) is the only correct reader -
+	// GetText() would return just the first entry, and e.g. magpie lists WeTypeIME first.
+	m_bAIBox = GetTemplates().contains("Local_LoginBoxAI", Qt::CaseInsensitive);
 
 	CSandBox::UpdateDetails();
 
@@ -727,6 +735,12 @@ CSandBoxPlus::EBoxTypes CSandBoxPlus::GetTypeImpl() const
 
 	if (m_bPrivacyEnhanced)
 		return eDefaultPlus;
+
+	// LoginBox: standard isolation + our local template. Kept after every other check so a
+	// hardened / compartment / private box never gets relabelled as an AI box just because
+	// someone attached the template to it.
+	if (m_bAIBox)
+		return eAIBox;
 	return eDefault;
 }
 

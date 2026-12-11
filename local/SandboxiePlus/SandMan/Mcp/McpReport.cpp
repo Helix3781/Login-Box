@@ -98,6 +98,7 @@ static QString BoxTypeSlug(const CSandBoxPtr& pBox)
 		case CSandBoxPlus::eOpen:			return "open";
 		case CSandBoxPlus::ePrivatePlus:	return "private_plus";
 		case CSandBoxPlus::ePrivate:		return "private";
+		case CSandBoxPlus::eAIBox:			return "ai_box";
 		default:							return "unknown";
 	}
 }

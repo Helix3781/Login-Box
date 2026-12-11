@@ -886,6 +886,18 @@ This ensures the utmost level of privacy and data protection within the confiden
         <source>Configure advanced options</source>
         <translation>高级选项</translation>
     </message>
+    <message>
+        <location filename="Wizards/NewBoxWizard.cpp"/>
+        <source>AI Box</source>
+        <translation>AI 箱</translation>
+    </message>
+    <message>
+        <location filename="Wizards/NewBoxWizard.cpp"/>
+        <source>Standard isolation plus the AI box template. Choose this for AI applications that run an Electron / node based backend (Mira, Orca, AutoClaw, ...). 
+The box gets a larger V8 heap instead of the Chromium-only flags, so node mode child processes start instead of crashing.</source>
+        <translation>标准隔离 + AI 箱模板。AI 应用的 Electron / node 后端（Mira、Orca、AutoClaw 等）请选这一项。
+箱内会拿到更大的 V8 堆上限，不再注入仅 Chromium 认的参数，node 模式子进程能正常启动而不是秒退。</translation>
+    </message>
 </context>
 <context>
     <name>CBrowserOptionsPage</name>
@@ -4571,6 +4583,11 @@ Please select a folder which contains this file.</source>
         <source>Block</source>
         <translation>阻止</translation>
     </message>
+    <message>
+        <location filename="Windows/OptionsGeneral.cpp"/>
+        <source>AI Box</source>
+        <translation>AI 箱</translation>
+    </message>
 </context>
 <context>
     <name>CPathEdit</name>
@@ -7089,6 +7106,11 @@ Error: %1</source>
         <location filename="main.cpp" line="215"/>
         <source>Sandboxie Manager can not be run sandboxed!</source>
         <translation>Sandboxie 管理器不能在沙盒中运行！</translation>
+    </message>
+    <message>
+        <location filename="SandMan.cpp"/>
+        <source>This box uses standard isolation and adds the AI box template, which gives Electron / node based AI clients a larger V8 heap. Use it for AI applications that start a node based backend.</source>
+        <translation>此沙箱使用标准隔离，并附加 AI 箱模板，为 Electron / node 类 AI 客户端提供更大的 V8 堆。适合会拉起 node 后端的 AI 应用。</translation>
     </message>
 </context>
 <context>

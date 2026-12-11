@@ -481,6 +481,7 @@ static QString BoxTypeName(int Type)
 		case CSandBoxPlus::eOpen:			return "open";
 		case CSandBoxPlus::ePrivatePlus:	return "private-plus";
 		case CSandBoxPlus::ePrivate:		return "private";
+		case CSandBoxPlus::eAIBox:			return "ai-box";
 		default:							return "unknown";
 	}
 }

@@ -111,6 +111,9 @@ void COptionsWindow::CreateGeneral()
 	ui.cmbBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eHardened), tr("Security Hardened Sandbox"), (int)CSandBoxPlus::eHardened);
 	ui.cmbBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eDefaultPlus), tr("Sandbox with Data Protection"), (int)CSandBoxPlus::eDefaultPlus);
 	ui.cmbBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eDefault), tr("Standard Isolation Sandbox (Default)"), (int)CSandBoxPlus::eDefault);
+	// LoginBox: standard isolation + Template=Local_LoginBoxAI. Only the preset differs,
+	// so it belongs right next to the standard entries.
+	ui.cmbBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eAIBox), tr("AI Box"), (int)CSandBoxPlus::eAIBox);
 	//ui.cmbBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eInsecure), tr("INSECURE Configuration (please change)"), (int)CSandBoxPlus::eInsecure);
 	ui.cmbBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eAppBoxPlus), tr("Application Compartment with Data Protection"), (int)CSandBoxPlus::eAppBoxPlus);
 	ui.cmbBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eAppBox), tr("Application Compartment"), (int)CSandBoxPlus::eAppBox);
@@ -126,7 +129,9 @@ void COptionsWindow::CreateGeneral()
 		for (int i = 0; i < ui.cmbBoxType->count(); i++)
 		{
 			int BoxType = ui.cmbBoxType->itemData(i, Qt::UserRole).toInt();
-			bool disabled = BoxType != CSandBoxPlus::eDefault;
+			// The AI box uses no certificate gated feature (it is standard isolation plus a
+			// local template), so it must stay selectable for users without a supporter cert.
+			bool disabled = BoxType != CSandBoxPlus::eDefault && BoxType != CSandBoxPlus::eAIBox;
 
 			QStandardItemModel* model = qobject_cast<QStandardItemModel*>(ui.cmbBoxType->model());
 			QStandardItem* item = model->item(i);
@@ -1457,6 +1462,17 @@ void COptionsWindow::OnBoxTypChanged()
 		//ui.chkRestrictServices->setChecked(true);
 		ui.chkPrivacy->setChecked(BoxType == CSandBoxPlus::eDefaultPlus);
 		//SetTemplate("NoUACProxy", false);
+		break;
+	case CSandBoxPlus::eAIBox:
+		// Same isolation switches as eDefault; the type is defined by the template, so all
+		// we do here is attach it. Switching away deliberately does NOT detach it: deleting a
+		// template behind the user's back would silently break a node backend (rc=9). To
+		// remove it, untick Local_LoginBoxAI on the Templates page.
+		ui.chkNoSecurityIsolation->setChecked(false);
+		ui.chkNoSecurityFiltering->setChecked(false);
+		ui.chkSecurityMode->setChecked(false);
+		ui.chkPrivacy->setChecked(false);
+		SetTemplate("Local_LoginBoxAI", true);
 		break;
 	case CSandBoxPlus::eAppBoxPlus:
 	case CSandBoxPlus::eAppBox:

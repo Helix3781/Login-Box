@@ -167,7 +167,12 @@ public:
 		ePrivatePlus,
 		ePrivate,
 
-		eUnknown
+		eUnknown,
+
+		// LoginBox: standard isolation + Template=Local_LoginBoxAI (Electron/node heap limit).
+		// Appended after eUnknown on purpose: every existing enumerator keeps its integer
+		// value, so any int compared or stored elsewhere can never shift meaning.
+		eAIBox
 	};
 
 	EBoxTypes				GetType() const { return m_BoxType; }
@@ -247,6 +252,7 @@ protected:
 	bool					m_bSecurityEnhanced;
 	bool					m_bPrivacyEnhanced;
 	bool					m_bApplicationCompartment;
+bool					m_bAIBox;				// LoginBox: box carries Template=Local_LoginBoxAI
 	int						m_iUnsecureDebugging;
 	bool					m_bEncryptedAndConfidential;
 	bool					m_bRootAccessOpen;

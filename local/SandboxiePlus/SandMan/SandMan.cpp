@@ -613,6 +613,10 @@ CSandMan::CSandMan(QWidget *parent)
 	m_BoxColors[CSandBoxPlus::eInsecure] = qRgb(244,3,244);
 	m_BoxColors[CSandBoxPlus::eOpen] = qRgb(255,255,255);
 	m_BoxColors[CSandBoxPlus::ePrivate] = qRgb(56,56,56);
+	// LoginBox AI box: violet, so it is distinguishable from standard (yellow) at a glance.
+	// Must be registered here: GetBoxIcon/GetBoxColor read this QMap directly and an
+	// unregistered type would silently render a black border/icon.
+	m_BoxColors[CSandBoxPlus::eAIBox] = qRgb(168, 92, 231);
 
 	CreateTrayIcon();
 
@@ -2011,6 +2015,11 @@ QString CSandMan::GetBoxDescription(int boxType)
 		break;
 	case CSandBoxPlus::ePrivate:
 		Info = tr("This box will be <a href=\"sbie://docs/boxencryption\">encrypted</a> and <a href=\"sbie://docs/black-box\">access to sandboxed processes will be guarded</a>.");
+		break;
+	case CSandBoxPlus::eAIBox:
+		// LoginBox: not a new isolation level - standard isolation plus our local template,
+		// which only swaps the Chromium flag set for a V8 heap limit that node also accepts.
+		Info = tr("This box uses standard isolation and adds the AI box template, which gives Electron / node based AI clients a larger V8 heap. Use it for AI applications that start a node based backend.");
 		break;
 	}
 

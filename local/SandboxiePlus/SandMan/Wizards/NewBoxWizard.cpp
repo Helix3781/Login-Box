@@ -218,6 +218,13 @@ SB_STATUS CNewBoxWizard::TryToCreateBox()
 		    		pBox->SetBool("NoSecurityIsolation", true);
 		    		//pBox->AppendText("Template", "NoUACProxy"); // proxy is always needed for exes in the box
 		    		pBox->AppendText("Template", "RpcPortBindingsExt");
+
+		    	case CSandBoxPlus::eAIBox:
+		    		// LoginBox: keep standard isolation, only attach our local template. Template
+                // is a multi-value key, so this must be AppendText (SetText would wipe the
+                // default templates written by the box defaults above).
+		    		pBox->AppendText("Template", "Local_LoginBoxAI");
+		    		break;
 		    		break;
 		    }
 
@@ -444,6 +451,14 @@ CBoxTypePage::CBoxTypePage(bool bAlowTemp, QWidget *parent)
         tr("This box type prioritizes compatibility while still providing a good level of isolation. It is designed for running trusted applications within separate compartments. \n"
             "While the level of isolation is reduced compared to other box types, it offers improved compatibility with a wide range of applications, ensuring smooth operation within the sandboxed environment."));
 
+    // LoginBox: standard isolation + Template=Local_LoginBoxAI. Not a new isolation level -
+    // the box stays a standard sandbox, the template only replaces the Chromium flags with a
+    // V8 heap limit that Electron's node-mode child processes also accept (otherwise they die
+    // with "bad option: --disable-features=...").
+    AddBoxType(tr("AI Box"), (int)CSandBoxPlus::eAIBox,
+        tr("Standard isolation plus the AI box template. Choose this for AI applications that run an Electron / node based backend (Mira, Orca, AutoClaw, ...). \n"
+            "The box gets a larger V8 heap instead of the Chromium-only flags, so node mode child processes start instead of crashing."));
+
     QWidget* pGap = new QWidget();
     pGap->setMinimumHeight(4);
     layout->addWidget(pGap, row++, 1, 1, 2);
@@ -479,6 +494,7 @@ CBoxTypePage::CBoxTypePage(bool bAlowTemp, QWidget *parent)
 	//m_pBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eInsecure), tr("INSECURE Configuration (please change)"), (int)CSandBoxPlus::eInsecure);
 	if (bAll) m_pBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eAppBoxPlus), tr("Application Compartment with Data Protection"), (int)CSandBoxPlus::eAppBoxPlus);
 	m_pBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eAppBox), tr("Application Compartment Box"), (int)CSandBoxPlus::eAppBox);
+	m_pBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::eAIBox), tr("AI Box"), (int)CSandBoxPlus::eAIBox);
     m_pBoxType->addItem(theGUI->GetBoxIcon(CSandBoxPlus::ePrivate), tr("Confidential Encrypted Box"), (int)CSandBoxPlus::ePrivate);
     connect(m_pBoxType, SIGNAL(currentIndexChanged(int)), this, SLOT(OnBoxTypChanged()));
     layout->addWidget(m_pBoxType, row++, 1, 1, 2);
@@ -545,7 +561,10 @@ void CBoxTypePage::OnBoxTypChanged()
 	m_pInfoLabel->setText(theGUI->GetBoxDescription(BoxType));
 #endif
 
-    if(BoxType != CSandBoxPlus::eDefault || BlackBox)
+    // AI Box is a standard box plus a local template, it uses no certificate gated feature,
+    // so it must not trigger the "supporter certificate" prompt that other non-standard
+    // types (hardened / compartment / private) intentionally raise.
+    if((BoxType != CSandBoxPlus::eDefault && BoxType != CSandBoxPlus::eAIBox) || BlackBox)
 		theGUI->CheckCertificate(this, BlackBox ? 1 : 0);
 
     emit completeChanged();
