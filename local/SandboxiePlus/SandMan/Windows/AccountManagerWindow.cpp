@@ -3,6 +3,7 @@
 #include "AccountBridge.h"
 
 #include <QBrush>
+#include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
 #include <QFileDialog>
@@ -161,6 +162,16 @@ void CAccountManagerWindow::BuildLayout()
 	m_pBtnFinish = new QPushButton("升级核对", this);
 	connect(m_pBtnFinish, &QPushButton::clicked, this, &CAccountManagerWindow::OnUpgradeFinish);
 	pRow2->addWidget(m_pBtnFinish);
+
+	// 设置：切换账号前是否把当前登录态备份成 auto-backup 包。
+	// 勾选 = 每次切号前留一份后悔药；不勾选 = 切号不再产生备份包。
+	m_pAutoBackup = new QCheckBox("切换账号前自动备份当前账号", this);
+	m_pAutoBackup->setChecked(true);
+	m_pAutoBackup->setToolTip("勾选：切号前把箱内当前账号备份成 auto-backup 包（可回滚到切换前）。\n"
+		"不勾选：切号直接重置到原始镜像再叠加目标包，不再产生备份包。\n"
+		"该设置保存在账号库 settings.json，命令行 loginbox 也遵循它。");
+	connect(m_pAutoBackup, &QCheckBox::toggled, this, &CAccountManagerWindow::OnAutoBackupToggled);
+	pRow2->addWidget(m_pAutoBackup);
 	pRow2->addStretch(1);
 
 	m_pStatus = new QLabel("就绪", this);
@@ -255,6 +266,13 @@ void CAccountManagerWindow::LoadSnapshots()
 
 	m_Snapshots = Result["snapshots"].toArray();
 	m_LiveId = Result["current"].toString();
+	// 设置项与快照一起下发：回填「自动备份」勾选（不触发写回）。
+	QJsonObject SettingsObj = Result["settings"].toObject();
+	if (SettingsObj.contains("autoBackupBeforeRestore")) {
+		m_bLoadingSettings = true;
+		m_pAutoBackup->setChecked(SettingsObj["autoBackupBeforeRestore"].toBool(true));
+		m_bLoadingSettings = false;
+	}
 	QJsonObject Base = Result["base"].toObject();
 	QJsonObject BaseInfo = Result["baseInfo"].toObject();
 	m_BaseId = Base["id"].toString();
@@ -408,6 +426,7 @@ void CAccountManagerWindow::SetBusy(bool bBusy)
 	m_pBtnSetBase->setEnabled(!bBusy);
 	m_pBtnPrepare->setEnabled(!bBusy);
 	m_pBtnFinish->setEnabled(!bBusy);
+	m_pAutoBackup->setEnabled(!bBusy);
 }
 
 void CAccountManagerWindow::OnBridgeProgress(int Percent, const QString& Message)
@@ -488,6 +507,34 @@ void CAccountManagerWindow::OnSetBaseSnapshot()
 		Text += QString(" 注意：%1").arg(Warnings[0].toString());
 	SetStatus(Text);
 	LoadSnapshots();
+}
+
+// 设置项：切换账号前是否自动备份当前账号。
+// 状态存在账号库 settings.json（CLI 与 GUI 同源），这里只负责写回与回滚显示。
+void CAccountManagerWindow::OnAutoBackupToggled(bool bChecked)
+{
+	if (m_bLoadingSettings || m_bBusy)
+		return;
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法保存设置。", true);
+		return;
+	}
+
+	QJsonObject Result = ExecCommand(QStringList()
+		<< "account" << "settings" << Box
+		<< "--auto-backup" << (bChecked ? "on" : "off"));
+	if (Result.isEmpty()) {
+		// 写失败：把勾选恢复成实际状态，别让界面骗人。
+		m_bLoadingSettings = true;
+		m_pAutoBackup->setChecked(!bChecked);
+		m_bLoadingSettings = false;
+		return;
+	}
+
+	SetStatus(bChecked
+		? "已开启：每次切换账号前会把当前登录态备份成 auto-backup 包。"
+		: "已关闭：切换账号不再自动备份当前登录态（只保留原始镜像 + 目标账号包）。");
 }
 
 void CAccountManagerWindow::RunSwitchPackage(const QString& Package, const QString& Password)
@@ -707,11 +754,15 @@ void CAccountManagerWindow::OnSwitchPackage()
 		return;
 	}
 
+	QString BackupStep = m_pAutoBackup->isChecked()
+		? "2. 自动备份箱内当前登录态为 auto-backup 包；\n"
+		: "2. 不备份当前登录态（设置里已关闭自动备份）；\n";
 	if (QMessageBox::question(this, "LoginBox",
 		QString("切换到账号包“%1”会：\n\n"
 			"1. 停止该隔离箱中的所有进程；\n"
-			"2. 把箱体重置到「原始镜像」（干净本体，当前的临时改动会丢失）；\n"
-			"3. 叠加该账号包并逐文件校验。\n\n是否继续？").arg(Name),
+			"%2"
+			"3. 把箱体重置到「原始镜像」（干净本体，当前的临时改动会丢失）；\n"
+			"4. 叠加该账号包并逐文件校验。\n\n是否继续？").arg(Name, BackupStep),
 		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 		return;
 

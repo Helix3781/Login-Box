@@ -5,6 +5,7 @@
 #include <QJsonObject>
 
 class CAccountBridge;
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QProgressBar;
@@ -51,6 +52,7 @@ private slots:
 	void	OnBindAccount();		// 绑定：从比较结果选账号，调 account bind
 	void	OnExtractAccount();		// 提取：调 account extract 生成账号信息文件
 	void	OnSetBaseSnapshot();	// 把选中快照设为原始镜像（纯净本体基线）
+	void	OnAutoBackupToggled(bool bChecked);	// 设置：切换账号前是否自动备份
 	void	OnBridgeProgress(int Percent, const QString& Message);
 	void	OnBridgeFinished(const QJsonObject& Result);
 	void	OnBridgeFailed(const QString& Error);
@@ -103,6 +105,8 @@ private:
 
 	QLabel*			m_pStatus;
 	QProgressBar*	m_pProgress;
+	QCheckBox*		m_pAutoBackup;		// 设置：切换账号前自动备份当前账号
+	bool			m_bLoadingSettings = false;	// 回填勾选状态时抑制 toggled
 	bool			m_bBusy = false;
 	QMetaObject::Connection m_ConnFinished;
 	QMetaObject::Connection m_ConnFailed;
