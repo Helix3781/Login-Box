@@ -824,8 +824,8 @@ static SB_STATUS CSandBox__CopyLayerFolder(const CSbieProgressPtr& pProgress, co
 		return SB_ERR(SB_Canceled, QVariantList(), Status);
 
 	return SB_ERR(SB_SnapCopyDatFail, QVariantList()
-		<< QString::fromStdWString(FailPath)
-		<< QString("0x%1").arg((quint32)Status, 8, 16, QChar('0')), Status);
+		<< QString("%1\nNTSTATUS 0x%2").arg(QString::fromStdWString(FailPath))
+			.arg((quint32)Status, 8, 16, QChar('0')), Status);
 }
 
 

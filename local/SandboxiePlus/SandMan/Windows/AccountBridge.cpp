@@ -6,6 +6,8 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QSharedPointer>
+#include <QStringList>
 #include <QTimer>
 
 #define LOGINBOX_PASSWORD_ENV	"LOGINBOX_BACKUP_PASSWORD"
@@ -150,6 +152,99 @@ void CAccountBridge::Run(const QStringList& Args, const QString& Password)
 
 			QString StdOut = QString::fromUtf8(pProcess->readAllStandardOutput());
 			QString StdErr = QString::fromUtf8(pProcess->readAllStandardError()).trimmed();
+
+			if (ExitStatus != QProcess::NormalExit || ExitCode != 0) {
+				emit Failed(StdErr.isEmpty()
+					? QString("loginbox.exe 执行失败（退出码 %1）。").arg(ExitCode)
+					: StdErr);
+				return;
+			}
+
+			QString Error;
+			QJsonObject Result = ParseJsonOutput(StdOut, &Error);
+			if (Result.isEmpty())
+				emit Failed(Error);
+			else
+				emit Finished(Result);
+		});
+
+	pProcess->start();
+}
+
+void CAccountBridge::RunWithProgress(const QStringList& Args, const QString& Password)
+{
+	QString Exe = FindSbieBoxExe();
+	if (Exe.isEmpty()) {
+		emit Failed("未找到 loginbox.exe，请确认安装路径，或设置环境变量 LOGINBOX_CLI 指向它。");
+		return;
+	}
+
+	QProcess* pProcess = new QProcess(this);
+	pProcess->setProgram(Exe);
+	pProcess->setArguments(Args);
+	ApplyPassword(pProcess, Password);
+
+	// stderr 既承载进度行也承载错误文本：按行拆分，进度行走信号，其余留作错误。
+	QSharedPointer<QString> pErrBuf = QSharedPointer<QString>::create();
+	QSharedPointer<QStringList> pErrLines = QSharedPointer<QStringList>::create();
+
+	auto pumpStderr = [this, pProcess, pErrBuf, pErrLines](bool bFlush) {
+		if (pProcess->state() != QProcess::NotRunning || pProcess->bytesAvailable() > 0)
+			pErrBuf->append(QString::fromUtf8(pProcess->readAllStandardError()));
+		int idx;
+		while ((idx = pErrBuf->indexOf('\n')) >= 0) {
+			QString Line = pErrBuf->left(idx);
+			pErrBuf->remove(0, idx + 1);
+			Line = Line.trimmed();
+			if (Line.isEmpty())
+				continue;
+			if (Line.startsWith("##LB-PROGRESS ")) {
+				QStringList Parts = Line.mid(14).split(' ', Qt::SkipEmptyParts);
+				if (!Parts.isEmpty()) {
+					bool bOk = false;
+					int Pct = Parts.first().toInt(&bOk);
+					if (bOk)
+						emit Progress(Pct, QStringList(Parts.mid(1)).join(' '));
+				}
+			} else {
+				pErrLines->append(Line);
+			}
+		}
+		if (bFlush) {
+			QString Rest = pErrBuf->trimmed();
+			if (!Rest.isEmpty())
+				pErrLines->append(Rest);
+			pErrBuf->clear();
+		}
+	};
+
+	connect(pProcess, &QProcess::readyReadStandardError, this, [pumpStderr]() mutable {
+		pumpStderr(false);
+	});
+
+	QTimer* pTimer = new QTimer(pProcess);
+	pTimer->setSingleShot(true);
+	connect(pTimer, &QTimer::timeout, pProcess, [pProcess]() {
+		if (pProcess->state() != QProcess::NotRunning)
+			pProcess->kill();
+	});
+	// 快照重置要拷几千个文件，给足时间（10 分钟），超时才 kill。
+	pTimer->start(600000);
+
+	connect(pProcess, &QProcess::errorOccurred, this, [pProcess, this](QProcess::ProcessError Error) {
+		if (Error == QProcess::FailedToStart) {
+			emit Failed(QString("无法启动 loginbox.exe：%1").arg(pProcess->errorString()));
+			pProcess->deleteLater();
+		}
+	});
+
+	connect(pProcess, &QProcess::finished, this,
+		[pProcess, this, pumpStderr, pErrLines](int ExitCode, QProcess::ExitStatus ExitStatus) mutable {
+			pumpStderr(true);
+			pProcess->deleteLater();
+
+			QString StdOut = QString::fromUtf8(pProcess->readAllStandardOutput());
+			QString StdErr = pErrLines->join('\n').trimmed();
 
 			if (ExitStatus != QProcess::NormalExit || ExitCode != 0) {
 				emit Failed(StdErr.isEmpty()

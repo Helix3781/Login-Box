@@ -7,6 +7,7 @@
 class CAccountBridge;
 class QComboBox;
 class QLabel;
+class QProgressBar;
 class QPushButton;
 class QTabWidget;
 class QTreeWidget;
@@ -49,6 +50,10 @@ private slots:
 	void	OnCompareSnapshots();	// 比较：选两个快照，调 account diff 展示差异文件与账号
 	void	OnBindAccount();		// 绑定：从比较结果选账号，调 account bind
 	void	OnExtractAccount();		// 提取：调 account extract 生成账号信息文件
+	void	OnSetBaseSnapshot();	// 把选中快照设为原始镜像（纯净本体基线）
+	void	OnBridgeProgress(int Percent, const QString& Message);
+	void	OnBridgeFinished(const QJsonObject& Result);
+	void	OnBridgeFailed(const QString& Error);
 
 private:
 	void	BuildLayout();
@@ -56,9 +61,12 @@ private:
 	void	LoadSnapshots();
 	void	LoadPackages();
 	void	SetStatus(const QString& Text, bool bError = false);
+	void	SetBusy(bool bBusy);
+	void	RunSwitchPackage(const QString& Package, const QString& Password);
 	QString CurrentBoxName() const;
 	QString SelectedAccountHash() const;
 	QString SelectedSnapshot() const;
+	QString SelectedSnapshotRow();	// 快照 Tab 中选中行的快照 id（不限账号行）
 	QString SelectedPackageName() const;
 	QJsonObject ExecCommand(const QStringList& Args, const QString& Password = QString());
 
@@ -82,6 +90,7 @@ private:
 	QPushButton*	m_pBtnCompare;	// 比较
 	QPushButton*	m_pBtnBind;		// 绑定
 	QPushButton*	m_pBtnExtract;	// 提取（绑定前禁用）
+	QPushButton*	m_pBtnSetBase;	// 设为原始镜像
 
 	// V3 账号模型：1 本体 + N 账号，快照链仅作内部比较用途
 	QJsonArray		m_Snapshots;		// account snapshots 返回的原始 snapshots（供比较选择）
@@ -93,4 +102,9 @@ private:
 	QString			m_BoundPhone;
 
 	QLabel*			m_pStatus;
+	QProgressBar*	m_pProgress;
+	bool			m_bBusy = false;
+	QMetaObject::Connection m_ConnFinished;
+	QMetaObject::Connection m_ConnFailed;
+	QMetaObject::Connection m_ConnProgress;
 };

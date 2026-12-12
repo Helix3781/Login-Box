@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -86,8 +87,8 @@ void CAccountManagerWindow::BuildLayout()
 	m_pSnapTree = new QTreeWidget(m_pTabs);
 	m_pSnapTree->setAlternatingRowColors(true);
 	m_pSnapTree->setHeaderLabels(QStringList()
-		<< "快照" << "账号" << "手机号" << "Hash" << "文件数" << "大小" << "状态");
-	m_pTabs->addTab(m_pSnapTree, "快照账号");
+		<< "本体 / 运行态 / 账号 / 快照" << "账号" << "手机号" << "Hash" << "文件数" << "大小" << "状态");
+	m_pTabs->addTab(m_pSnapTree, "本体与账号");
 
 	m_pAccountTree = new QTreeWidget(m_pTabs);
 	m_pAccountTree->setRootIsDecorated(false);
@@ -118,6 +119,12 @@ void CAccountManagerWindow::BuildLayout()
 	connect(m_pBtnExtract, &QPushButton::clicked, this, &CAccountManagerWindow::OnExtractAccount);
 	m_pBtnExtract->setEnabled(false); // 需先绑定账号信息
 	pSnapRow->addWidget(m_pBtnExtract);
+
+	m_pBtnSetBase = new QPushButton("设为原始镜像", this);
+	m_pBtnSetBase->setToolTip("把选中的快照定为「纯净本体」基线。切换账号时先重置到这里，再叠加账号包。\n"
+		"软件本体升级或重装之后需要重设一次。");
+	connect(m_pBtnSetBase, &QPushButton::clicked, this, &CAccountManagerWindow::OnSetBaseSnapshot);
+	pSnapRow->addWidget(m_pBtnSetBase);
 	pSnapRow->addStretch(1);
 
 	QHBoxLayout* pRow1 = new QHBoxLayout();
@@ -159,12 +166,19 @@ void CAccountManagerWindow::BuildLayout()
 	m_pStatus = new QLabel("就绪", this);
 	m_pStatus->setWordWrap(true);
 
+	// 账号恢复会「重置到原始镜像 + 叠加账号包」，耗时以分钟计，必须有可见进度。
+	m_pProgress = new QProgressBar(this);
+	m_pProgress->setRange(0, 100);
+	m_pProgress->setValue(0);
+	m_pProgress->setVisible(false);
+
 	QVBoxLayout* pMain = new QVBoxLayout(this);
 	pMain->addWidget(pTop);
 	pMain->addWidget(m_pTabs, 1);
 	pMain->addLayout(pSnapRow);
 	pMain->addLayout(pRow1);
 	pMain->addLayout(pRow2);
+	pMain->addWidget(m_pProgress);
 	pMain->addWidget(m_pStatus);
 }
 
@@ -234,73 +248,123 @@ void CAccountManagerWindow::LoadSnapshots()
 		return;
 	}
 
-	SetStatus("正在读取本体与账号（快照聚合）...");
+	SetStatus("正在读取本体、运行态与账号…");
 	QJsonObject Result = ExecCommand(QStringList() << "account" << "snapshots" << Box);
 	if (Result.isEmpty())
 		return;
 
-	// V3：后端返回 1 个 base + 按 hash 去重的 accounts；snapshots 仅保留作快照明细
 	m_Snapshots = Result["snapshots"].toArray();
 	m_LiveId = Result["current"].toString();
 	QJsonObject Base = Result["base"].toObject();
+	QJsonObject BaseInfo = Result["baseInfo"].toObject();
 	m_BaseId = Base["id"].toString();
-	if (m_BaseId.isEmpty() && !m_Snapshots.isEmpty())
-		m_BaseId = m_Snapshots.first().toObject()["id"].toString();
 
 	QString BaseName = Base["name"].toString();
 	if (BaseName.isEmpty())
-		BaseName = "本体";
-	QString BaseLabel = QString("本体：%1").arg(BaseName);
-	if (Base["isCurrent"].toBool() || (!m_LiveId.isEmpty() && m_BaseId == m_LiveId))
-		BaseLabel += "  [当前]";
-
-	QTreeWidgetItem* pBaseItem = new QTreeWidgetItem(m_pSnapTree);
-	pBaseItem->setText(0, BaseLabel);
-	pBaseItem->setData(0, Qt::UserRole, "base");
-	QFont BaseFont = pBaseItem->font(0);
-	BaseFont.setBold(true);
-	pBaseItem->setFont(0, BaseFont);
-
+		BaseName = QString("未命名");
 	QJsonArray Accs = Result["accounts"].toArray();
+	QJsonArray Runtime = Result["runtimeAccounts"].toArray();
+	QJsonArray Snaps = Result["snapshots"].toArray();
+
+	QFont BoldFont = m_pSnapTree->font();
+	BoldFont.setBold(true);
+
+	// ── 第一层：本体（原始镜像）─────────────────────────────────────────
+	// 这是「重置基线」：切换账号时先把箱体退回这里，再叠加账号包。
+	// 软件本体可以随便升级/重装，只要重新拍一张快照并「设为原始镜像」即可。
+	QTreeWidgetItem* pBaseItem = new QTreeWidgetItem(m_pSnapTree);
+	if (m_BaseId.isEmpty()) {
+		pBaseItem->setText(0, "本体（原始镜像）：尚未设定");
+		pBaseItem->setText(6, "无快照");
+	} else {
+		QString BaseLabel = QString("本体（原始镜像）：快照 %1 · %2").arg(m_BaseId, BaseName);
+		if (Base["isCurrent"].toBool())
+			BaseLabel += "　[当前]";
+		pBaseItem->setText(0, BaseLabel);
+		pBaseItem->setText(6, BaseInfo["explicit"].toBool() ? "已显式设定" : "按规则推断");
+	}
+	pBaseItem->setFont(0, BoldFont);
+	pBaseItem->setData(0, Qt::UserRole, "base");
+
+	// ── 第二层：运行态（当前箱 = 本体 + 账号包 + 临时改动）──────────────
+	QTreeWidgetItem* pRuntimeItem = new QTreeWidgetItem(m_pSnapTree);
+	QString RuntimeLabel;
+	if (Runtime.isEmpty()) {
+		RuntimeLabel = "运行态：未登录（等同纯净本体）";
+		pRuntimeItem->setText(6, "无账号");
+	} else {
+		QStringList Names;
+		for (int i = 0; i < Runtime.size(); ++i) {
+			QJsonObject Acc = Runtime[i].toObject();
+			Names << QString("%1（%2）").arg(Acc["displayName"].toString(), Acc["hash"].toString().left(8));
+		}
+		RuntimeLabel = QString("运行态：已登录 %1").arg(Names.join("、"));
+		pRuntimeItem->setText(1, Runtime[0].toObject()["displayName"].toString());
+		pRuntimeItem->setText(2, Runtime[0].toObject()["phone"].toString());
+		pRuntimeItem->setText(3, Runtime[0].toObject()["hash"].toString().left(8));
+		pRuntimeItem->setText(4, QString::number(Runtime[0].toObject()["files"].toVariant().toLongLong()));
+		pRuntimeItem->setText(5, FormatSize64(Runtime[0].toObject()["bytes"].toVariant().toLongLong()));
+		pRuntimeItem->setText(6, "当前登录");
+	}
+	pRuntimeItem->setText(0, "  └ " + RuntimeLabel);
+	pRuntimeItem->setData(0, Qt::UserRole, "runtime");
+
+	// ── 第三层：账号（从各快照差分提取出来的登录态，按 hash 去重）────────
+	// 它们和快照生命周期解耦：包留下来了，快照删掉也不影响。
+	QTreeWidgetItem* pAccRoot = new QTreeWidgetItem(m_pSnapTree);
+	pAccRoot->setText(0, QString("账号（%1 个，来自快照差分）").arg(Accs.size()));
+	pAccRoot->setFont(0, BoldFont);
+	pAccRoot->setData(0, Qt::UserRole, "accounts");
 	for (int i = 0; i < Accs.size(); ++i) {
 		QJsonObject Acc = Accs[i].toObject();
-
 		QString SourceId = Acc["sourceSnapshot"].toString();
 		QString SourceName = Acc["sourceSnapshotName"].toString();
 
-		QTreeWidgetItem* pAccItem = new QTreeWidgetItem(pBaseItem);
-		pAccItem->setText(0, QString("  ├ 来源快照 %1").arg(SourceId.isEmpty() ? "-" : SourceId));
-		pAccItem->setText(1, Acc["displayName"].toString());
-		pAccItem->setText(2, Acc["phone"].toString());
-		pAccItem->setText(3, Acc["hash"].toString().left(8));
-		pAccItem->setText(4, QString::number(Acc["files"].toVariant().toLongLong()));
-		pAccItem->setText(5, FormatSize64(Acc["bytes"].toVariant().toLongLong()));
-		QString State = Acc["inUse"].toBool() ? "在用" : "已封存";
+		QTreeWidgetItem* pItem = new QTreeWidgetItem(pAccRoot);
+		pItem->setText(0, QString("├ 来源 %1").arg(SourceId.isEmpty() ? "运行态" : QString("快照 %1").arg(SourceId)));
+		pItem->setText(1, Acc["displayName"].toString());
+		pItem->setText(2, Acc["phone"].toString());
+		pItem->setText(3, Acc["hash"].toString().left(8));
+		pItem->setText(4, QString::number(Acc["files"].toVariant().toLongLong()));
+		pItem->setText(5, FormatSize64(Acc["bytes"].toVariant().toLongLong()));
+		QString State = Acc["inUse"].toBool() ? "在用" : "已提取";
 		if (!SourceName.isEmpty())
 			State += QString(" · %1").arg(SourceName);
-		pAccItem->setText(6, State);
+		pItem->setText(6, State);
 		// UserRole 存 hash，UserRole+1 存来源快照 id（兼容“保存选中快照账号为包”）
-		pAccItem->setData(0, Qt::UserRole, Acc["hash"].toString());
-		pAccItem->setData(0, Qt::UserRole + 1, SourceId);
+		pItem->setData(0, Qt::UserRole, Acc["hash"].toString());
+		pItem->setData(0, Qt::UserRole + 1, SourceId);
 	}
+	pAccRoot->setExpanded(true);
 
-	// 折叠的“快照明细”：仅展示原始 snapshots，账号已在上方按 hash 聚合呈现
-	QTreeWidgetItem* pDetailRoot = new QTreeWidgetItem(m_pSnapTree);
-	pDetailRoot->setText(0, "快照明细（原始）");
-	pDetailRoot->setData(0, Qt::UserRole, "details");
-	for (int i = 0; i < m_Snapshots.size(); ++i) {
-		QJsonObject Snap = m_Snapshots[i].toObject();
-		QTreeWidgetItem* pSnapItem = new QTreeWidgetItem(pDetailRoot);
-		pSnapItem->setText(0, QString("快照 %1：%2")
-			.arg(Snap["id"].toString()).arg(Snap["name"].toString()));
-		pSnapItem->setText(6, Snap["isCurrent"].toBool() ? "当前" : "");
-		pSnapItem->setData(0, Qt::UserRole, QString("snap:%1").arg(Snap["id"].toString()));
+	// ── 第四层：快照（原料，提完账号包就能删）───────────────────────────
+	QTreeWidgetItem* pSnapRoot = new QTreeWidgetItem(m_pSnapTree);
+	pSnapRoot->setText(0, QString("快照（%1 个，提取账号包后即可删除）").arg(Snaps.size()));
+	pSnapRoot->setFont(0, BoldFont);
+	pSnapRoot->setData(0, Qt::UserRole, "snapshots");
+	for (int i = 0; i < Snaps.size(); ++i) {
+		QJsonObject Snap = Snaps[i].toObject();
+		QString Id = Snap["id"].toString();
+		QString Label = QString("快照 %1 · %2").arg(Id, Snap["name"].toString());
+		QStringList Marks;
+		if (Snap["isBase"].toBool())
+			Marks << "原始镜像";
+		if (Snap["isCurrent"].toBool())
+			Marks << "当前";
+		QTreeWidgetItem* pItem = new QTreeWidgetItem(pSnapRoot);
+		pItem->setText(0, "├ " + Label);
+		pItem->setText(4, QString::number(Snap["files"].toVariant().toLongLong()));
+		pItem->setText(5, FormatSize64(Snap["bytes"].toVariant().toLongLong()));
+		pItem->setText(6, Marks.join(" · "));
+		if (Snap["isBase"].toBool())
+			pItem->setFont(0, BoldFont);
+		pItem->setData(0, Qt::UserRole, QString("snap:%1").arg(Id));
 	}
-	pDetailRoot->setExpanded(false);
+	pSnapRoot->setExpanded(true);
+
 	pBaseItem->setExpanded(true);
-
 	m_pSnapTree->header()->resizeSections(QHeaderView::ResizeToContents);
-	SetStatus(QString("1 个本体 · %1 个账号（已去重）").arg(Accs.size()));
+	SetStatus(QString("1 个本体 · %1 个账号 · %2 个快照").arg(Accs.size()).arg(Snaps.size()));
 }
 
 QString CAccountManagerWindow::SelectedSnapshot() const
@@ -312,6 +376,132 @@ QString CAccountManagerWindow::SelectedSnapshot() const
 	if (Hash.isEmpty() || Hash.startsWith("snap:"))
 		return QString();
 	return pItem->data(0, Qt::UserRole + 1).toString();
+}
+
+QString CAccountManagerWindow::SelectedSnapshotRow()
+{
+	QTreeWidgetItem* pItem = m_pSnapTree->currentItem();
+	if (!pItem)
+		return QString();
+	QString Role = pItem->data(0, Qt::UserRole).toString();
+	if (Role.startsWith("snap:"))
+		return Role.mid(5);
+	// 账号行：来源快照 id 就是它的归属快照
+	QString Source = pItem->data(0, Qt::UserRole + 1).toString();
+	return Source;
+}
+
+void CAccountManagerWindow::SetBusy(bool bBusy)
+{
+	m_bBusy = bBusy;
+	m_pProgress->setVisible(bBusy);
+	if (bBusy)
+		m_pProgress->setValue(0);
+	m_pTabs->setEnabled(!bBusy);
+	m_pBtnSwitch->setEnabled(!bBusy);
+	m_pBtnSave->setEnabled(!bBusy);
+	m_pBtnSaveSnap->setEnabled(!bBusy);
+	m_pBtnExport->setEnabled(!bBusy);
+	m_pBtnImport->setEnabled(!bBusy);
+	m_pBtnDelete->setEnabled(!bBusy);
+	m_pBtnCompare->setEnabled(!bBusy);
+	m_pBtnSetBase->setEnabled(!bBusy);
+	m_pBtnPrepare->setEnabled(!bBusy);
+	m_pBtnFinish->setEnabled(!bBusy);
+}
+
+void CAccountManagerWindow::OnBridgeProgress(int Percent, const QString& Message)
+{
+	if (!m_bBusy)
+		return;
+	m_pProgress->setValue(qBound(0, Percent, 100));
+	SetStatus(QString("%1%（%2）").arg(Percent).arg(Message));
+}
+
+void CAccountManagerWindow::OnBridgeFinished(const QJsonObject& Result)
+{
+	disconnect(m_ConnFinished);
+	disconnect(m_ConnFailed);
+	disconnect(m_ConnProgress);
+	SetBusy(false);
+
+	QString Name = Result["restored"].toObject()["name"].toString();
+	if (Name.isEmpty())
+		Name = Result["restored"].toObject()["file"].toString();
+	int Verified = Result["verifiedFiles"].toInt();
+	int PackageFiles = Result["packageFiles"].toInt();
+	QString ResetFrom = Result["resetFrom"].toString();
+
+	QString Text;
+	if (ResetFrom.isEmpty()) {
+		Text = QString("账号包“%1”已叠加到当前箱体（未重置本体）。").arg(Name);
+	} else {
+		Text = QString("已重置到原始镜像（快照 %1），并叠加账号包“%2”。").arg(ResetFrom, Name);
+	}
+	Text += QString("校验通过 %1/%2 个文件。").arg(Verified).arg(PackageFiles);
+	QJsonArray Warnings = Result["warnings"].toArray();
+	if (!Warnings.isEmpty()) {
+		QStringList Lines;
+		for (int i = 0; i < Warnings.size(); ++i)
+			Lines << Warnings[i].toString();
+		Text += QString(" 提示：%1").arg(Lines.join("；"));
+	}
+	SetStatus(Text);
+	OnRefresh();
+}
+
+void CAccountManagerWindow::OnBridgeFailed(const QString& Error)
+{
+	disconnect(m_ConnFinished);
+	disconnect(m_ConnFailed);
+	disconnect(m_ConnProgress);
+	SetBusy(false);
+	SetStatus(QString("切换失败：%1").arg(Error), true);
+	OnRefresh();
+}
+
+void CAccountManagerWindow::OnSetBaseSnapshot()
+{
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法设置原始镜像。", true);
+		return;
+	}
+	QString SnapId = SelectedSnapshotRow();
+	if (SnapId.isEmpty()) {
+		SetStatus("请先在下面“快照”分组里选择一个快照。", true);
+		return;
+	}
+	if (QMessageBox::question(this, "设为原始镜像",
+		QString("把快照 %1 定为「原始镜像」后，每次切换账号都会先把箱体重置到它，再叠加账号包。\n"
+			"它应当是一个未登录的纯净本体（软件已装好、没有账号）。是否继续？").arg(SnapId),
+		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	QJsonObject Result = ExecCommand(QStringList() << "account" << "base" << Box << SnapId);
+	if (Result.isEmpty())
+		return;
+	QJsonArray Warnings = Result["warnings"].toArray();
+	QString Text = QString("快照 %1 已设为原始镜像。").arg(SnapId);
+	if (!Warnings.isEmpty())
+		Text += QString(" 注意：%1").arg(Warnings[0].toString());
+	SetStatus(Text);
+	LoadSnapshots();
+}
+
+void CAccountManagerWindow::RunSwitchPackage(const QString& Package, const QString& Password)
+{
+	QString Box = CurrentBoxName();
+	SetBusy(true);
+	m_pProgress->setValue(0);
+	SetStatus(QString("正在切换到账号包“%1”：停箱 → 重置本体 → 叠加账号…").arg(Package));
+
+	m_ConnFinished = connect(m_pBridge, &CAccountBridge::Finished, this, &CAccountManagerWindow::OnBridgeFinished);
+	m_ConnFailed = connect(m_pBridge, &CAccountBridge::Failed, this, &CAccountManagerWindow::OnBridgeFailed);
+	m_ConnProgress = connect(m_pBridge, &CAccountBridge::Progress, this, &CAccountManagerWindow::OnBridgeProgress);
+
+	m_pBridge->RunWithProgress(QStringList()
+		<< "account" << "restore" << Box << Package << "--wait-ms" << "15000", Password);
 }
 
 void CAccountManagerWindow::OnSaveSnapshot()
@@ -508,7 +698,10 @@ void CAccountManagerWindow::OnSwitchPackage()
 	}
 
 	if (QMessageBox::question(this, "LoginBox",
-		QString("切换到账号包“%1”将停止该隔离箱中的所有进程，并清空当前登录的账号，是否继续？").arg(Name),
+		QString("切换到账号包“%1”会：\n\n"
+			"1. 停止该隔离箱中的所有进程；\n"
+			"2. 把箱体重置到「原始镜像」（干净本体，当前的临时改动会丢失）；\n"
+			"3. 叠加该账号包并逐文件校验。\n\n是否继续？").arg(Name),
 		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 		return;
 
@@ -518,14 +711,7 @@ void CAccountManagerWindow::OnSwitchPackage()
 	if (!bOk)
 		return;
 
-	SetStatus("正在切换账号（停箱并恢复账号包），请耐心等待...");
-	QJsonObject Result = ExecCommand(QStringList()
-		<< "account" << "restore" << Box << Name << "--wait-ms" << "15000", Password);
-	if (Result.isEmpty())
-		return;
-
-	SetStatus(QString("账号包“%1”已恢复到隔离箱“%2”。").arg(Name).arg(Box));
-	LoadAccounts();
+	RunSwitchPackage(Name, Password);
 }
 
 void CAccountManagerWindow::OnExportPackage()

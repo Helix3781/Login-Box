@@ -881,7 +881,11 @@ static NTSTATUS NtIo_CopyFolderExImpl(POBJECT_ATTRIBUTES src_objattrs, POBJECT_A
     // directory (and the other way round), so drop it and retry.
     HANDLE destFolderHandle = NULL;
     for (int attempt = 0; attempt < 3; attempt++) {
-        status = NtCreateFile(&destFolderHandle, FILE_GENERIC_WRITE | READ_CONTROL | WRITE_DAC | WRITE_OWNER | SYNCHRONIZE,
+        // FILE_DELETE_CHILD is what lets us remove an existing entry *relative to
+        // this handle*.  Without it every "overwrite" below fails with
+        // ACCESS_DENIED, which is how a single AutoClaw.lnk killed a whole
+        // restore: the old file could not be deleted, so the copy failed.
+        status = NtCreateFile(&destFolderHandle, FILE_GENERIC_WRITE | FILE_DELETE_CHILD | DELETE | READ_CONTROL | WRITE_DAC | WRITE_OWNER | SYNCHRONIZE,
                               dest_objattrs, &IoStatusBlock, NULL, FILE_ATTRIBUTE_DIRECTORY,
                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                               FILE_OPEN_IF, FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
