@@ -859,3 +859,153 @@ NTSTATUS NtIo_CopyFolder(POBJECT_ATTRIBUTES src_objattrs, POBJECT_ATTRIBUTES des
     NtClose(destFolderHandle);
     return status;
 }
+
+static NTSTATUS NtIo_CopyFolderExImpl(POBJECT_ATTRIBUTES src_objattrs, POBJECT_ATTRIBUTES dest_objattrs,
+                                      const std::wstring& srcBase, const std::wstring& destBase,
+                                      bool (*cb)(const WCHAR* info, void* param), void* param,
+                                      std::wstring* pFailPath)
+{
+    NTSTATUS status = STATUS_SUCCESS;
+    IO_STATUS_BLOCK IoStatusBlock;
+
+    if (cb && !cb(src_objattrs->ObjectName->Buffer, param))
+        return STATUS_CANCELLED;
+
+    // Leaf name only; every rename/delete below is done relative to the same
+    // root handle so that it works at any depth.
+    const std::wstring LeafName(dest_objattrs->ObjectName->Buffer, dest_objattrs->ObjectName->Length / sizeof(WCHAR));
+    const std::wstring FullDest = destBase.empty() ? LeafName : destBase + L"\\" + LeafName;
+
+    // Open (or create) the destination folder.  A plain file occupying the
+    // path is a legitimate case: layer N can hold a file where layer N+1 has a
+    // directory (and the other way round), so drop it and retry.
+    HANDLE destFolderHandle = NULL;
+    for (int attempt = 0; attempt < 3; attempt++) {
+        status = NtCreateFile(&destFolderHandle, FILE_GENERIC_WRITE | READ_CONTROL | WRITE_DAC | WRITE_OWNER | SYNCHRONIZE,
+                              dest_objattrs, &IoStatusBlock, NULL, FILE_ATTRIBUTE_DIRECTORY,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              FILE_OPEN_IF, FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+        if (NT_SUCCESS(status))
+            break;
+        if (status != STATUS_NOT_A_DIRECTORY)
+            break;
+
+        SNtObject ntOldDest(LeafName, dest_objattrs->RootDirectory);
+        NtIo_DeleteFile(ntOldDest, NULL, NULL);
+    }
+    if (!NT_SUCCESS(status)) {
+        if (pFailPath) *pFailPath = FullDest;
+        return status;
+    }
+
+    HANDLE srcHandle = NULL;
+    status = NtCreateFile(&srcHandle, FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE, src_objattrs, &IoStatusBlock, NULL,
+                          FILE_ATTRIBUTE_DIRECTORY,
+                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                          FILE_OPEN, FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+    if (!NT_SUCCESS(status)) {
+        NtClose(destFolderHandle);
+        if (pFailPath) *pFailPath = srcBase;
+        return status;
+    }
+
+    NtIo_CopyBasicInfo(srcHandle, destFolderHandle);
+    NtIo_CopySecurity(srcHandle, destFolderHandle);
+
+    for (;;) {
+        std::wstring FileName;
+        ULONG FileAttributes = 0;
+
+        PFILE_BOTH_DIRECTORY_INFORMATION Info = (PFILE_BOTH_DIRECTORY_INFORMATION)malloc(PAGE_SIZE);
+        HANDLE event;
+        NtCreateEvent(&event, GENERIC_ALL, NULL, NotificationEvent, FALSE);
+
+        status = NtQueryDirectoryFile(srcHandle, event, NULL, NULL, &IoStatusBlock,
+                                      Info, PAGE_SIZE, FileBothDirectoryInformation, TRUE, NULL, FALSE);
+        if (status == STATUS_PENDING) {
+            NtWaitForSingleObject(event, TRUE, NULL);
+            status = IoStatusBlock.Status;
+        }
+        NtClose(event);
+
+        if (!NT_SUCCESS(status)) {
+            free(Info);
+            if (status == STATUS_NO_MORE_FILES)
+                status = STATUS_SUCCESS;
+            else if (pFailPath)
+                *pFailPath = srcBase;
+            break;
+        }
+
+        FileName.assign(Info->FileName, Info->FileNameLength / sizeof(WCHAR));
+        FileAttributes = Info->FileAttributes;
+        free(Info);
+
+        if (FileName == L"." || FileName == L"..")
+            continue;
+
+        if (cb && !cb((srcBase + L"\\" + FileName).c_str(), param)) {
+            status = STATUS_CANCELLED;
+            break;
+        }
+
+        SNtObject ntSrcObject(FileName, srcHandle);
+        SNtObject ntDestObject(FileName, destFolderHandle);
+
+        FILE_BASIC_INFORMATION DstInfo = {};
+        const BOOLEAN TargetExists = NT_SUCCESS(NtQueryAttributesFile(&ntDestObject.attr, &DstInfo));
+        const BOOLEAN TargetIsDir = TargetExists && (DstInfo.FileAttributes & FILE_ATTRIBUTE_DIRECTORY);
+
+        if (FileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (TargetExists && !TargetIsDir)
+                NtIo_DeleteFile(ntDestObject, NULL, NULL);      // file blocks the directory
+            status = NtIo_CopyFolderExImpl(&ntSrcObject.attr, &ntDestObject.attr,
+                                           srcBase + L"\\" + FileName, destBase + L"\\" + FileName,
+                                           cb, param, pFailPath);
+        }
+        else if (FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+            if (TargetExists)
+                NtIo_DeleteFile(ntDestObject, NULL, NULL);
+            status = NtIo_CopyReparsePoint(&ntSrcObject.attr, &ntDestObject.attr, srcBase, destBase, cb, param);
+        }
+        else {
+            if (TargetExists) {
+                if (TargetIsDir)
+                    NtIo_DeleteFolderRecursively(&ntDestObject.attr, NULL, NULL);   // directory blocks the file
+                else
+                    NtIo_DeleteFile(ntDestObject, NULL, NULL);
+            }
+
+            for (int attempt = 0; attempt < 3; attempt++) {
+                status = NtIo_CopyFile(&ntSrcObject.attr, &ntDestObject.attr, cb, param);
+                if (NT_SUCCESS(status) || status == STATUS_CANCELLED)
+                    break;
+                Sleep(120 * (attempt + 1));     // transient sharing violation
+            }
+        }
+
+        if (!NT_SUCCESS(status)) {
+            if (pFailPath && status != STATUS_CANCELLED)
+                *pFailPath = destBase + L"\\" + FileName;
+            break;
+        }
+    }
+
+    NtClose(srcHandle);
+    NtClose(destFolderHandle);
+    return status;
+}
+
+NTSTATUS NtIo_CopyFolderEx(POBJECT_ATTRIBUTES src_objattrs, POBJECT_ATTRIBUTES dest_objattrs,
+                           bool (*cb)(const WCHAR* info, void* param), void* param, std::wstring* pFailPath)
+{
+    std::wstring srcBase(src_objattrs->ObjectName->Buffer, src_objattrs->ObjectName->Length / sizeof(WCHAR));
+    std::wstring destBase(dest_objattrs->ObjectName->Buffer, dest_objattrs->ObjectName->Length / sizeof(WCHAR));
+
+    if (srcBase.compare(0, 4, L"\\??\\") == 0)
+        srcBase = NtIo_ResolveObjectPath(srcBase);
+    if (destBase.compare(0, 4, L"\\??\\") == 0)
+        destBase = NtIo_ResolveObjectPath(destBase);
+
+    return NtIo_CopyFolderExImpl(src_objattrs, dest_objattrs, srcBase, destBase, cb, param, pFailPath);
+}

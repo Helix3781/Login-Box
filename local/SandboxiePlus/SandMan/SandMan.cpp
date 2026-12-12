@@ -5264,7 +5264,7 @@ QString CSandMan::FormatError(const SB_STATUS& Error)
 	case SB_FailedMoveImage:Message = tr("Failed to move box image '%1' to '%2'"); break;
 	case SB_SnapIsRunning:	Message = tr("This Snapshot operation can not be performed while processes are still running in the box."); break;
 	case SB_SnapMkDirFail:	Message = tr("Failed to create directory for new snapshot"); break;
-	case SB_SnapCopyDatFail:Message = tr("Failed to copy box data files"); break;
+	case SB_SnapCopyDatFail:Message = tr("Failed to copy box data files\n%1\nNTSTATUS %2\nThe box has not been modified, the previous snapshot is still active."); break;
 	case SB_SnapNotFound:	Message = tr("Snapshot not found"); break;
 	case SB_SnapMergeFail:	Message = tr("Error merging snapshot directories '%1' with '%2', the snapshot has not been fully merged."); break;
 	case SB_SnapRmDirFail:	Message = tr("Failed to remove old snapshot directory '%1'"); break;

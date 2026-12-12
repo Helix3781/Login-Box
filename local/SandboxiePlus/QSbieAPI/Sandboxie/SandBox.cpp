@@ -402,6 +402,11 @@ QString CSandBox::GetDefaultSnapshot(QString* pCurrent) const
 
 QStringList CSandBox__BoxSubFolders = QStringList() << "drive" << "user" << "share";
 
+// Scratch folder inside the box directory used to materialise a snapshot
+// before it is swapped in.  Must live on the same volume so the commit is a
+// rename rather than another full copy of the layer stack.
+static const char* CSandBox__SnapStagingDir = ".snap-restore-staging";
+
 struct SBoxDataFile
 {
 	SBoxDataFile(QString name, bool required, bool recursive) : Name(name), Required(required), Recursive(recursive) {}
@@ -783,45 +788,51 @@ void CSandBox::MergeSnapshotAsync(const CSbieProgressPtr& pProgress, const QStri
 	pProgress->Finish(Status);
 }
 
-// Copy a snapshot layer's folder tree into the box root, overwriting what
+// Copy a snapshot layer's folder tree into a target folder, overwriting what
 // lower layers already put there.  Free function so the restore can run on a
 // worker thread without touching CSandBox state.
-static SB_STATUS CSandBox__CopyLayerFolder(const QString& SourceDir, const QString& TargetDir)
+//
+// This deliberately does NOT use QFile::copy / QDirIterator: those go through
+// the Win32 ANSI patch APIs, which are still capped at MAX_PATH (260) unless
+// the whole process is manifest-declared longPathAware.  Snapshot layers
+// routinely contain paths far beyond that (pi-resources, zcode-runtime,
+// zwork-agent), which is why a restore used to die half way through and leave
+// the box with a truncated copy of the layer.
+// NtIo_CopyFolderEx works from handles instead and additionally tolerates the
+// "directory where a file is expected" mismatches that exist between layers.
+static SB_STATUS CSandBox__CopyLayerFolder(const CSbieProgressPtr& pProgress, const QString& SourceDir, const QString& TargetDir)
 {
 	if (!QDir(SourceDir).exists())
 		return SB_OK;
 
-	QDirIterator It(SourceDir, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
-					QDirIterator::Subdirectories);
-	while (It.hasNext())
-	{
-		const QString SrcPath = It.next();
-		const QString RelPath = SrcPath.mid(SourceDir.length());	// starts with '\'
-		const QString DstPath = TargetDir + RelPath;
-		const QFileInfo SrcInfo(SrcPath);
+	pProgress->ShowMessage(CSandBox::tr("Restoring files from %1").arg(QDir::toNativeSeparators(SourceDir)));
 
-		if (SrcInfo.isDir())
-		{
-			if (!QDir().mkpath(DstPath))
-				return SB_ERR(SB_SnapCopyDatFail, QVariantList() << DstPath);
-			continue;
-		}
+	SNtObject ntSrc(L"\\??\\" + QDir::toNativeSeparators(SourceDir).toStdWString());
+	SNtObject ntDst(L"\\??\\" + QDir::toNativeSeparators(TargetDir).toStdWString());
 
-		QDir().mkpath(QFileInfo(DstPath).absolutePath());
+	std::wstring FailPath;
+	NTSTATUS Status = NtIo_CopyFolderEx(&ntSrc.attr, &ntDst.attr, [](const WCHAR* info, void* param) {
+		CSbieProgress* pProgress = (CSbieProgress*)param;
+		pProgress->ShowMessage(CSandBox::tr("Copying: %1").arg(QString::fromWCharArray(info)));
+		return !pProgress->IsCanceled();
+	}, pProgress.data(), &FailPath);
 
-		if (QFile::exists(DstPath)) {
-			QFile::setPermissions(DstPath, QFile::ReadOwner | QFile::WriteOwner);
-			QFile::remove(DstPath);
-		}
-		if (!QFile::copy(SrcPath, DstPath))
-			return SB_ERR(SB_SnapCopyDatFail, QVariantList() << DstPath);
-	}
-	return SB_OK;
+	if (NT_SUCCESS(Status))
+		return SB_OK;
+
+	if (Status == STATUS_CANCELLED)
+		return SB_ERR(SB_Canceled, QVariantList(), Status);
+
+	return SB_ERR(SB_SnapCopyDatFail, QVariantList()
+		<< QString::fromStdWString(FailPath)
+		<< QString("0x%1").arg((quint32)Status, 8, 16, QChar('0')), Status);
 }
 
+
 // Apply one layer's incremental deletions/relocations (FilePaths.dat) to the
-// box root before that layer's files land on top of it.
-static SB_STATUS CSandBox__ApplyLayerDeletions(const QString& BoxPath, const QString& LayerDir)
+// folder the layer is being materialised into, before that layer's files land
+// on top of it.
+static SB_STATUS CSandBox__ApplyLayerDeletions(const CSbieProgressPtr& pProgress, const QString& BoxPath, const QString& LayerDir)
 {
 	// FilePaths.dat paths are box-relative ("\drive\...");
 	auto LayerPath = [&BoxPath](const QString& P) -> QString {
@@ -857,7 +868,7 @@ static SB_STATUS CSandBox__ApplyLayerDeletions(const QString& BoxPath, const QSt
 				if (QFileInfo(Relocation).isDir())
 				{
 					QDir().mkpath(Path);
-					(void)CSandBox__CopyLayerFolder(Relocation, Path);
+					(void)CSandBox__CopyLayerFolder(pProgress, Relocation, Path);
 					QDir(Relocation).removeRecursively();
 				}
 				else
@@ -907,30 +918,31 @@ void CSandBox::SelectSnapshotAsync(const CSbieProgressPtr& pProgress, const QStr
 		}
 	}
 
-	foreach(const SBoxDataFile& BoxDataFile, CSandBox__BoxDataFiles)
-	{
-		QFile::remove(BoxPath + "\\" + BoxDataFile.Name);
+	// Everything below is staged into a sibling folder first and only swapped
+	// into the box once the whole stack materialised successfully.  The old
+	// implementation wiped drive/user/share up front and then copied layer by
+	// layer, so a single failure (long path, type conflict, portable device
+	// writing into the tree, ...) left the box with a half-written mix of
+	// layers while Snapshots.ini still pointed at the old snapshot - an
+	// unrecoverable state without a manual restore.
+	const QString StagingPath = BoxPath + "\\" + CSandBox__SnapStagingDir;
 
-		if (ID.isEmpty() || BoxDataFile.Recursive)
-			continue; // this one is incremental, don't restore it
-
-		if (!QFile::copy(BoxPath + "\\snapshot-" + ID + "\\" + BoxDataFile.Name, BoxPath + "\\" + BoxDataFile.Name)) {
-			if (BoxDataFile.Required) {
-				pProgress->Finish(SB_ERR(SB_SnapCopyDatFail));
-				return;
-			}
-		}
+	// a previous aborted restore must not poison this one
+	Status = CSandBox__DeleteFolder(pProgress, StagingPath);
+	if (Status.IsError()) {
+		pProgress->Finish(Status);
+		return;
+	}
+	if (!QDir().mkpath(StagingPath)) {
+		pProgress->Finish(SB_ERR(SB_SnapMkDirFail, QVariantList() << StagingPath));
+		return;
 	}
 
-	// Wipe the box folders synchronously on this worker thread.
-	foreach(const QString& BoxSubFolder, CSandBox__BoxSubFolders)
-	{
-		Status = CSandBox__DeleteFolder(pProgress, BoxPath + "\\" + BoxSubFolder);
-		if (Status.IsError()) {
-			pProgress->Finish(Status);
-			return;
-		}
-	}
+	// Discard the staging tree without touching the live box content.
+	auto Abort = [&pProgress, &StagingPath](const SB_STATUS& Error) {
+		CSandBox__DeleteFolder(pProgress, StagingPath);
+		pProgress->Finish(Error);
+	};
 
 	foreach(const QString& Layer, Chain)
 	{
@@ -938,21 +950,131 @@ void CSandBox::SelectSnapshotAsync(const CSbieProgressPtr& pProgress, const QStr
 
 		pProgress->ShowMessage(CSandBox::tr("Restoring snapshot %1").arg(Layer));
 
-		Status = CSandBox__ApplyLayerDeletions(BoxPath, LayerDir);
+		Status = CSandBox__ApplyLayerDeletions(pProgress, StagingPath, LayerDir);
 		if (Status.IsError()) {
-			pProgress->Finish(Status);
+			Abort(Status);
 			return;
 		}
 
 		foreach(const QString& BoxSubFolder, CSandBox__BoxSubFolders)
 		{
-			Status = CSandBox__CopyLayerFolder(LayerDir + "\\" + BoxSubFolder, BoxPath + "\\" + BoxSubFolder);
+			Status = CSandBox__CopyLayerFolder(pProgress, LayerDir + "\\" + BoxSubFolder, StagingPath + "\\" + BoxSubFolder);
 			if (Status.IsError()) {
-				pProgress->Finish(Status);
+				Abort(Status);
+				return;
+			}
+			if (pProgress->IsCanceled()) {
+				Abort(SB_ERR(SB_Canceled));
 				return;
 			}
 		}
 	}
+
+	// Stage the box data files (RegHive, ...) next to their final location so
+	// the commit below is a rename instead of a copy.
+	foreach(const SBoxDataFile& BoxDataFile, CSandBox__BoxDataFiles)
+	{
+		const QString StageFile = BoxPath + "\\" + BoxDataFile.Name + ".snapnew";
+		QFile::remove(StageFile);
+
+		if (ID.isEmpty() || BoxDataFile.Recursive)
+			continue; // this one is incremental, don't restore it
+
+		const QString SourceFile = BoxPath + "\\snapshot-" + ID + "\\" + BoxDataFile.Name;
+		if (!QFile::exists(SourceFile))
+			continue;
+
+		if (!QFile::copy(SourceFile, StageFile) && BoxDataFile.Required) {
+			Abort(SB_ERR(SB_SnapCopyDatFail, QVariantList() << StageFile));
+			return;
+		}
+	}
+
+	// Commit: move the live folders aside, rename the staged ones into place,
+	// and only drop the old ones once everything landed.  Renames on the same
+	// volume are instant, so the box is never left half populated and any
+	// failure below can be rolled back instead of trashing the sandbox.
+	pProgress->ShowMessage(CSandBox::tr("Committing restored snapshot"));
+
+	auto OldDirOf = [&BoxPath](const QString& Sub) { return BoxPath + "\\." + Sub + ".snapold"; };
+
+	QStringList Swapped;
+	SB_STATUS CommitError;
+
+	foreach(const QString& BoxSubFolder, CSandBox__BoxSubFolders)
+	{
+		const QString LiveDir = BoxPath + "\\" + BoxSubFolder;
+		const QString OldDir = OldDirOf(BoxSubFolder);
+		const QString StagedDir = StagingPath + "\\" + BoxSubFolder;
+
+		(void)CSandBox__DeleteFolder(pProgress, OldDir);	// leftover from an aborted run
+
+		if (QDir(LiveDir).exists()) {
+			Status = CSandBox__MoveFolder(LiveDir, BoxPath, "." + BoxSubFolder + ".snapold");
+			if (Status.IsError()) {
+				CommitError = Status;
+				break;
+			}
+		}
+
+		if (QDir(StagedDir).exists()) {
+			Status = CSandBox__MoveFolder(StagedDir, BoxPath, BoxSubFolder);
+			if (Status.IsError()) {
+				if (QDir(OldDir).exists())
+					(void)CSandBox__MoveFolder(OldDir, BoxPath, BoxSubFolder);	// put the original back
+				CommitError = Status;
+				break;
+			}
+		}
+
+		Swapped << BoxSubFolder;
+	}
+
+	if (CommitError.IsError()) {
+		// roll the folders that were already swapped back to their old state
+		foreach(const QString& Sub, Swapped) {
+			(void)CSandBox__DeleteFolder(pProgress, BoxPath + "\\" + Sub);
+			if (QDir(OldDirOf(Sub)).exists())
+				(void)CSandBox__MoveFolder(OldDirOf(Sub), BoxPath, Sub);
+		}
+		(void)CSandBox__DeleteFolder(pProgress, StagingPath);
+		pProgress->Finish(CommitError);
+		return;
+	}
+
+	foreach(const SBoxDataFile& BoxDataFile, CSandBox__BoxDataFiles)
+	{
+		const QString FinalFile = BoxPath + "\\" + BoxDataFile.Name;
+		const QString StageFile = FinalFile + ".snapnew";
+		const QString OldFile = FinalFile + ".snapold";
+
+		QFile::remove(OldFile);
+
+		if (!QFile::exists(StageFile)) {
+			// incremental or missing in this layer: the record stays as it is
+			continue;
+		}
+
+		if (QFile::exists(FinalFile))
+			QFile::rename(FinalFile, OldFile);
+
+		if (!QFile::rename(StageFile, FinalFile) && BoxDataFile.Required) {
+			if (QFile::exists(OldFile))
+				QFile::rename(OldFile, FinalFile);
+			QFile::remove(StageFile);
+			(void)CSandBox__DeleteFolder(pProgress, StagingPath);
+			pProgress->Finish(SB_ERR(SB_SnapCopyDatFail, QVariantList() << FinalFile));
+			return;
+		}
+	}
+
+	// the new tree is in place, now the old copies can go
+	foreach(const QString& BoxSubFolder, CSandBox__BoxSubFolders)
+		(void)CSandBox__DeleteFolder(pProgress, OldDirOf(BoxSubFolder));
+	foreach(const SBoxDataFile& BoxDataFile, CSandBox__BoxDataFiles)
+		QFile::remove(BoxPath + "\\" + BoxDataFile.Name + ".snapold");
+
+	(void)CSandBox__DeleteFolder(pProgress, StagingPath);
 
 	ini.setValue("Current/Snapshot", ID);
 	ini.sync();

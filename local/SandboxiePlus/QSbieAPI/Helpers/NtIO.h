@@ -41,3 +41,11 @@ QSBIEAPI_EXPORT NTSTATUS NtIo_RenameJunction(POBJECT_ATTRIBUTES src_objattrs, PO
 QSBIEAPI_EXPORT NTSTATUS NtIo_MergeFolder(POBJECT_ATTRIBUTES src_objattrs, POBJECT_ATTRIBUTES dest_objattrs, bool (*cb)(const WCHAR* info, void* param) = NULL, void* param = NULL);
 
 QSBIEAPI_EXPORT NTSTATUS NtIo_CopyFolder(POBJECT_ATTRIBUTES src_objattrs, POBJECT_ATTRIBUTES dest_objattrs, bool (*cb)(const WCHAR* info, void* param), void* param);
+
+// Merge-copy src into dest: overwrite existing entries, tolerate "directory
+// where a file is expected" type mismatches between layers, and retry
+// transient sharing violations.  Everything below the two root handles is
+// addressed relative to the parent handle, so paths are not subject to the
+// Win32 MAX_PATH limit the way QFile::copy is.
+// On failure the path that could not be written is returned in pFailPath.
+QSBIEAPI_EXPORT NTSTATUS NtIo_CopyFolderEx(POBJECT_ATTRIBUTES src_objattrs, POBJECT_ATTRIBUTES dest_objattrs, bool (*cb)(const WCHAR* info, void* param), void* param, std::wstring* pFailPath = NULL);
