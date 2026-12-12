@@ -749,11 +749,11 @@ void NtIo_CopyMetadata(HANDLE srcHandle, HANDLE dstHandle,
                 // against the process CWD and failed with 0xc000003a - silently dropping ADS.
                 const std::wstring leaf = std::wstring(src_objattrs->ObjectName->Buffer,
                                                        src_objattrs->ObjectName->Length / sizeof(WCHAR));
-                const std::wstring dstLeaf = std::wstring(dest_objattrs->ObjectName->Buffer,
-                                                          dest_objattrs->ObjectName->Length / sizeof(WCHAR));
+                const std::wstring dstLeaf = std::wstring(dst_objattrs->ObjectName->Buffer,
+                                                          dst_objattrs->ObjectName->Length / sizeof(WCHAR));
 
                 SNtObject srcStreamObj(leaf + streamName, src_objattrs->RootDirectory);
-                SNtObject dstStreamObj(dstLeaf + streamName, dest_objattrs->RootDirectory);
+                SNtObject dstStreamObj(dstLeaf + streamName, dst_objattrs->RootDirectory);
 
                 NtIo_CopyFile(&srcStreamObj.attr, &dstStreamObj.attr, nullptr, nullptr);
             }
