@@ -163,6 +163,26 @@ void CAccountManagerWindow::BuildLayout()
 	connect(m_pBtnFinish, &QPushButton::clicked, this, &CAccountManagerWindow::OnUpgradeFinish);
 	pRow2->addWidget(m_pBtnFinish);
 
+	// 快照 / 登录态 / 纯净状态：这三个动作作用在「本体与账号」页，与账号包无关。
+	QHBoxLayout* pRow3 = new QHBoxLayout();
+	m_pBtnDelSnap = new QPushButton("删除快照", this);
+	connect(m_pBtnDelSnap, &QPushButton::clicked, this, &CAccountManagerWindow::OnDeleteSnapshot);
+	pRow3->addWidget(m_pBtnDelSnap);
+
+	m_pBtnLogout = new QPushButton("清除登录状态", this);
+	m_pBtnLogout->setToolTip("只删除账号文件与账号指针，工具、缓存、升级结果都保留（秒级）。\n"
+		"清完之后箱体仍是「日常状态」，只是没有登录。");
+	connect(m_pBtnLogout, &QPushButton::clicked, this, &CAccountManagerWindow::OnClearLogin);
+	pRow3->addWidget(m_pBtnLogout);
+
+	m_pBtnPurity = new QPushButton("纯净状态", this);
+	m_pBtnPurity->setToolTip("纯净状态 = 原始镜像的内容 + 实时文件清单，不额外备份任何内容。\n"
+		"「还原纯净」：删掉后来装的工具/缓存/垃圾，把改动过的文件从原始镜像修回来（秒级）。\n"
+		"「更新纯净」：把当前箱体记为新的纯净状态（会删旧基线，约 2 分钟）。");
+	connect(m_pBtnPurity, &QPushButton::clicked, this, &CAccountManagerWindow::OnPurityState);
+	pRow3->addWidget(m_pBtnPurity);
+	pRow3->addStretch(1);
+
 	// 设置：切换账号前是否把当前登录态备份成 auto-backup 包。
 	// 勾选 = 每次切号前留一份后悔药；不勾选 = 切号不再产生备份包。
 	m_pAutoBackup = new QCheckBox("切换账号前自动备份当前账号", this);
@@ -173,6 +193,10 @@ void CAccountManagerWindow::BuildLayout()
 	connect(m_pAutoBackup, &QCheckBox::toggled, this, &CAccountManagerWindow::OnAutoBackupToggled);
 	pRow2->addWidget(m_pAutoBackup);
 	pRow2->addStretch(1);
+
+	connect(m_pSnapTree, &QTreeWidget::itemSelectionChanged, this, &CAccountManagerWindow::UpdateButtons);
+	connect(m_pPackageTree, &QTreeWidget::itemSelectionChanged, this, &CAccountManagerWindow::UpdateButtons);
+	connect(m_pTabs, &QTabWidget::currentChanged, this, &CAccountManagerWindow::UpdateButtons);
 
 	m_pStatus = new QLabel("就绪", this);
 	m_pStatus->setWordWrap(true);
@@ -189,6 +213,7 @@ void CAccountManagerWindow::BuildLayout()
 	pMain->addLayout(pSnapRow);
 	pMain->addLayout(pRow1);
 	pMain->addLayout(pRow2);
+	pMain->addLayout(pRow3);
 	pMain->addWidget(m_pProgress);
 	pMain->addWidget(m_pStatus);
 }
@@ -236,6 +261,7 @@ void CAccountManagerWindow::OnRefresh()
 	LoadPackages();
 	LoadAccounts();
 	LoadSnapshots();
+	UpdateButtons();
 }
 
 void CAccountManagerWindow::LoadSnapshots()
@@ -427,6 +453,10 @@ void CAccountManagerWindow::SetBusy(bool bBusy)
 	m_pBtnPrepare->setEnabled(!bBusy);
 	m_pBtnFinish->setEnabled(!bBusy);
 	m_pAutoBackup->setEnabled(!bBusy);
+	m_pBtnDelSnap->setEnabled(!bBusy);
+	m_pBtnLogout->setEnabled(!bBusy);
+	m_pBtnPurity->setEnabled(!bBusy);
+	UpdateButtons();
 }
 
 void CAccountManagerWindow::OnBridgeProgress(int Percent, const QString& Message)
@@ -444,20 +474,45 @@ void CAccountManagerWindow::OnBridgeFinished(const QJsonObject& Result)
 	disconnect(m_ConnProgress);
 	SetBusy(false);
 
-	QString Name = Result["restored"].toObject()["name"].toString();
-	if (Name.isEmpty())
-		Name = Result["restored"].toObject()["file"].toString();
-	int Verified = Result["verifiedFiles"].toInt();
-	int PackageFiles = Result["packageFiles"].toInt();
-	QString ResetFrom = Result["resetFrom"].toString();
+	QString Op = m_PendingOp;
+	m_PendingOp.clear();
 
 	QString Text;
-	if (ResetFrom.isEmpty()) {
-		Text = QString("账号包“%1”已叠加到当前箱体（未重置本体）。").arg(Name);
+	if (Op == "purity-apply") {
+		qint64 Freed = Result["deletedBytes"].toVariant().toLongLong();
+		Text = QString("已还原到纯净状态（快照 %1）：删除 %2 个文件（释放 %3），修复 %4 个。")
+			.arg(Result["base"].toString())
+			.arg(Result["deleted"].toInt())
+			.arg(FormatSize64(Freed))
+			.arg(Result["repaired"].toInt());
+		if (Result["logout"].toObject()["deleted"].toInt() > 0)
+			Text += "已清除登录状态。";
+	} else if (Op == "purity-capture") {
+		QJsonObject Snap = Result["snapshot"].toObject();
+		Text = QString("已把当前箱体记录为新的纯净状态（快照 %1，%2 个文件）。")
+			.arg(Snap["id"].toString())
+			.arg(Snap["files"].toVariant().toLongLong());
+		if (!Result["replaced"].toString().isEmpty())
+			Text += QString("旧基线（快照 %1）已删除，总占用未增加。").arg(Result["replaced"].toString());
+	} else if (Op == "logout") {
+		Text = QString("已清除登录状态：删除 %1 个账号文件。").arg(Result["deleted"].toInt());
+		if (Result["pointerRemoved"].toBool())
+			Text += "账号指针已移除。";
 	} else {
-		Text = QString("已重置到原始镜像（快照 %1），并叠加账号包“%2”。").arg(ResetFrom, Name);
+		QString Name = Result["restored"].toObject()["name"].toString();
+		if (Name.isEmpty())
+			Name = Result["restored"].toObject()["file"].toString();
+		int Verified = Result["verifiedFiles"].toInt();
+		int PackageFiles = Result["packageFiles"].toInt();
+		QString ResetFrom = Result["resetFrom"].toString();
+		if (ResetFrom.isEmpty()) {
+			Text = QString("账号包“%1”已叠加到当前箱体（未重置本体）。").arg(Name);
+		} else {
+			Text = QString("已重置到原始镜像（快照 %1），并叠加账号包“%2”。").arg(ResetFrom, Name);
+		}
+		Text += QString("校验通过 %1/%2 个文件。").arg(Verified).arg(PackageFiles);
 	}
-	Text += QString("校验通过 %1/%2 个文件。").arg(Verified).arg(PackageFiles);
+
 	QJsonArray Warnings = Result["warnings"].toArray();
 	if (!Warnings.isEmpty()) {
 		QStringList Lines;
@@ -537,19 +592,185 @@ void CAccountManagerWindow::OnAutoBackupToggled(bool bChecked)
 		: "已关闭：切换账号不再自动备份当前登录态（只保留原始镜像 + 目标账号包）。");
 }
 
+// 删除快照：原始镜像那张不允许删（它是纯净状态的唯一内容来源）。
+void CAccountManagerWindow::OnDeleteSnapshot()
+{
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法删除快照。", true);
+		return;
+	}
+	QTreeWidgetItem* pCur = m_pSnapTree->currentItem();
+	if (!pCur || !pCur->data(0, Qt::UserRole).toString().startsWith("snap:")) {
+		SetStatus("请先在下面「快照」分组里选择一张快照（账号行不能当删除目标）。", true);
+		return;
+	}
+	QString SnapId = SelectedSnapshotRow();
+	if (SnapId == m_BaseId) {
+		QMessageBox::warning(this, "LoginBox",
+			QString("快照 %1 是「原始镜像」，纯净状态的内容就存在它里面，不能删除。\n\n"
+				"如果你已经升级完、想把当前状态作为新的起点，请先用「纯净状态 → 更新纯净」，"
+				"旧基线会在那时自动释放。").arg(SnapId));
+		return;
+	}
+
+	if (QMessageBox::question(this, "LoginBox",
+		QString("删除快照 %1 及其快照目录？该快照占用的空间会被释放，删除后不可恢复。").arg(SnapId),
+		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	SetStatus(QString("正在删除快照 %1…").arg(SnapId));
+	QJsonObject Result = ExecCommand(QStringList() << "snap-delete" << Box << SnapId);
+	if (Result.isEmpty())
+		return;
+	OnRefresh();
+	SetStatus(QString("快照 %1 已删除，空间已释放。").arg(SnapId));
+}
+
+// 清除登录状态：只删账号文件 + 指针 + 记账，工具/缓存/升级一律不动。
+void CAccountManagerWindow::OnClearLogin()
+{
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法清除登录状态。", true);
+		return;
+	}
+	if (QMessageBox::question(this, "清除登录状态",
+		"只会删除账号文件与账号指针，安装过的工具、缓存和升级结果都保留。\n"
+		"清完之后箱体仍是「日常状态」，只是没有登录。是否继续？",
+		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	RunBridge(QStringList() << "account" << "logout" << Box << "--wait-ms" << "15000",
+		QString(), "logout", "正在清除登录状态…");
+}
+
+// 纯净状态：先只读对比，再把「还原 / 更新」交给用户决定。
+void CAccountManagerWindow::OnPurityState()
+{
+	QString Box = CurrentBoxName();
+	if (Box.isEmpty()) {
+		SetStatus("未指定隔离箱，无法使用纯净状态。", true);
+		return;
+	}
+	if (m_BaseId.isEmpty()) {
+		SetStatus("还没有「原始镜像」，请先拍一张未登录的干净快照并设为原始镜像。", true);
+		return;
+	}
+
+	SetStatus("正在对比当前箱体与原始镜像（只读，不改任何文件）…");
+	QJsonObject St = ExecCommand(QStringList() << "account" << "purity" << Box);
+	if (St.isEmpty())
+		return;
+
+	QJsonObject Base = St["base"].toObject();
+	qint64 AddedBytes = St["addedBytes"].toVariant().toLongLong();
+	QString BaseLabel = QString("快照 %1 · %2").arg(Base["id"].toString(), Base["name"].toString());
+	QString Logged = St["loggedIn"].toBool() ? "已登录（还原后会被清除）" : "未登录";
+
+	QMessageBox Dlg(this);
+	Dlg.setWindowTitle("纯净状态");
+	Dlg.setIcon(QMessageBox::Question);
+	Dlg.setText(QString("<b>纯净状态基线：</b>%1<br>"
+		"当前登录：%2<br><br>"
+		"当前箱体相对纯净状态：<br>"
+		"· 多出 <b>%3</b> 个文件（%4） <span style='color:gray'>还原时删除</span><br>"
+		"· 改动 <b>%5</b> 个 <span style='color:gray'>从原始镜像修回</span><br>"
+		"· 缺失 <b>%6</b> 个 <span style='color:gray'>补回来</span><br><br>"
+		"<b>还原纯净</b>：只动不一致的文件，通常几秒完成；没动过的文件一个字节都不碰。<br>"
+		"<b>更新纯净</b>：把当前箱体记为新的纯净状态，旧基线快照会被删除（约 2 分钟，总量不变）。")
+		.arg(BaseLabel, Logged)
+		.arg(St["added"].toInt())
+		.arg(FormatSize64(AddedBytes))
+		.arg(St["changed"].toInt())
+		.arg(St["removed"].toInt()));
+
+	QPushButton* pApplyBtn = Dlg.addButton("还原纯净", QMessageBox::AcceptRole);
+	QPushButton* pCaptureBtn = Dlg.addButton("更新纯净", QMessageBox::ActionRole);
+	Dlg.addButton("取消", QMessageBox::RejectRole);
+	Dlg.exec();
+
+	if (Dlg.clickedButton() == pApplyBtn) {
+		QString Warn = St["loggedIn"].toBool()
+			? "\n\n注意：还原后会保持「未登录」，当前登录态会被清除（账号包还在，随时可切回）。"
+			: "";
+		if (QMessageBox::question(this, "还原纯净状态",
+			QString("将删除纯净状态之后新增的 %1 个文件，并把改动/缺失的文件从原始镜像修回来。%2\n\n是否继续？")
+				.arg(St["added"].toInt()).arg(Warn),
+			QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+			return;
+		RunBridge(QStringList() << "account" << "purity" << Box << "--apply" << "--wait-ms" << "15000",
+			QString(), "purity-apply", "正在还原到纯净状态…");
+		return;
+	}
+
+	if (Dlg.clickedButton() == pCaptureBtn) {
+		if (QMessageBox::question(this, "更新纯净状态",
+			QString("会把当前箱体（含当前登录态、已装的工具）整体记录为新的纯净状态，"
+				"并删除旧的原始镜像（快照 %1）。\n\n"
+				"之后「还原纯净」就会回到这一刻的样子。约需 2 分钟，总占用不变。是否继续？").arg(m_BaseId),
+			QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+			return;
+		RunBridge(QStringList() << "account" << "purity" << Box << "--capture" << "--name" << "纯净状态"
+			<< "--wait-ms" << "15000",
+			QString(), "purity-capture", "正在把当前箱体记录为纯净状态…");
+	}
+}
+
 void CAccountManagerWindow::RunSwitchPackage(const QString& Package, const QString& Password)
 {
 	QString Box = CurrentBoxName();
+	RunBridge(QStringList()
+		<< "account" << "restore" << Box << Package << "--wait-ms" << "15000",
+		Password, "restore",
+		QString("正在切换到账号包“%1”：停箱 → 重置本体 → 叠加账号…").arg(Package));
+}
+
+// 统一的异步执行入口：purity / logout / restore 都走这条，进度条与错误处理一致。
+void CAccountManagerWindow::RunBridge(const QStringList& Args, const QString& Password,
+	const QString& Op, const QString& BusyText)
+{
+	if (m_bBusy)
+		return;
+	m_PendingOp = Op;
 	SetBusy(true);
 	m_pProgress->setValue(0);
-	SetStatus(QString("正在切换到账号包“%1”：停箱 → 重置本体 → 叠加账号…").arg(Package));
+	SetStatus(BusyText);
 
 	m_ConnFinished = connect(m_pBridge, &CAccountBridge::Finished, this, &CAccountManagerWindow::OnBridgeFinished);
 	m_ConnFailed = connect(m_pBridge, &CAccountBridge::Failed, this, &CAccountManagerWindow::OnBridgeFailed);
 	m_ConnProgress = connect(m_pBridge, &CAccountBridge::Progress, this, &CAccountManagerWindow::OnBridgeProgress);
 
-	m_pBridge->RunWithProgress(QStringList()
-		<< "account" << "restore" << Box << Package << "--wait-ms" << "15000", Password);
+	m_pBridge->RunWithProgress(Args, Password);
+}
+
+// 按钮可用性：账号包三个动作只在「账号包」页生效；快照删除遵循原始镜像保护。
+void CAccountManagerWindow::UpdateButtons()
+{
+	bool bBusy = m_bBusy;
+	bool bPkgTab = m_pTabs->currentWidget() == m_pPackageTree;
+	bool bHasPkg = !SelectedPackageName().isEmpty();
+
+	// 「删除此包」「切换」「导出」作用对象是账号包，绝不能在本体页对快照行生效。
+	m_pBtnDelete->setEnabled(!bBusy && bPkgTab && bHasPkg);
+	m_pBtnSwitch->setEnabled(!bBusy && bPkgTab && bHasPkg);
+	m_pBtnExport->setEnabled(!bBusy && bPkgTab && bHasPkg);
+	m_pBtnDelete->setToolTip(bPkgTab ? "删除选中的账号包（先备份到 _deleted_packages）"
+		: "只在「账号包」页可用；本页的「删除快照」请用下面那个按钮。");
+
+	// 只有真正的「快照」行才算快照；账号行只是记录了来源快照，不能当删除目标。
+	QTreeWidgetItem* pCur = m_pSnapTree->currentItem();
+	bool bSnapRow = pCur && pCur->data(0, Qt::UserRole).toString().startsWith("snap:");
+	QString SnapId = bSnapRow ? SelectedSnapshotRow() : QString();
+	bool bIsBase = !SnapId.isEmpty() && SnapId == m_BaseId;
+	m_pBtnDelSnap->setEnabled(!bBusy && !SnapId.isEmpty() && !bIsBase);
+	m_pBtnDelSnap->setToolTip(bIsBase
+		? QString("快照 %1 是原始镜像——纯净状态的唯一内容来源，不能删除。\n"
+			"先「更新纯净状态」，或把别的快照设为原始镜像。").arg(SnapId)
+		: "删除选中的快照（在下面「快照」分组里选一张）。");
+
+	m_pBtnLogout->setEnabled(!bBusy);
+	m_pBtnPurity->setEnabled(!bBusy && !m_BaseId.isEmpty());
 }
 
 void CAccountManagerWindow::OnSaveSnapshot()

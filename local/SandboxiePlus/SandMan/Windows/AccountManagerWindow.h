@@ -52,6 +52,10 @@ private slots:
 	void	OnBindAccount();		// 绑定：从比较结果选账号，调 account bind
 	void	OnExtractAccount();		// 提取：调 account extract 生成账号信息文件
 	void	OnSetBaseSnapshot();	// 把选中快照设为原始镜像（纯净本体基线）
+	void	OnDeleteSnapshot();	// 删除选中快照（原始镜像禁止删除）
+	void	OnClearLogin();		// 清除登录状态：只删账号文件+指针，工具/缓存保留
+	void	OnPurityState();	// 纯净状态：对比当前箱体与原始镜像，选还原/更新
+	void	UpdateButtons();	// 按页签与选中行决定按钮可用性
 	void	OnAutoBackupToggled(bool bChecked);	// 设置：切换账号前是否自动备份
 	void	OnBridgeProgress(int Percent, const QString& Message);
 	void	OnBridgeFinished(const QJsonObject& Result);
@@ -65,6 +69,8 @@ private:
 	void	SetStatus(const QString& Text, bool bError = false);
 	void	SetBusy(bool bBusy);
 	void	RunSwitchPackage(const QString& Package, const QString& Password);
+	// 统一的异步执行入口：Op 决定完成时怎么解释结果（restore / purity-apply / purity-capture / logout）
+	void	RunBridge(const QStringList& Args, const QString& Password, const QString& Op, const QString& BusyText);
 	QString CurrentBoxName() const;
 	QString SelectedAccountHash() const;
 	QString SelectedSnapshot() const;
@@ -93,6 +99,9 @@ private:
 	QPushButton*	m_pBtnBind;		// 绑定
 	QPushButton*	m_pBtnExtract;	// 提取（绑定前禁用）
 	QPushButton*	m_pBtnSetBase;	// 设为原始镜像
+	QPushButton*	m_pBtnDelSnap;	// 删除快照
+	QPushButton*	m_pBtnLogout;	// 清除登录状态
+	QPushButton*	m_pBtnPurity;	// 纯净状态
 
 	// V3 账号模型：1 本体 + N 账号，快照链仅作内部比较用途
 	QJsonArray		m_Snapshots;		// account snapshots 返回的原始 snapshots（供比较选择）
@@ -106,6 +115,7 @@ private:
 	QLabel*			m_pStatus;
 	QProgressBar*	m_pProgress;
 	QCheckBox*		m_pAutoBackup;		// 设置：切换账号前自动备份当前账号
+	QString			m_PendingOp;		// 正在执行的操作类型
 	bool			m_bLoadingSettings = false;	// 回填勾选状态时抑制 toggled
 	bool			m_bBusy = false;
 	QMetaObject::Connection m_ConnFinished;
