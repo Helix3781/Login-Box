@@ -353,8 +353,8 @@ void CAccountManagerWindow::LoadSnapshots()
 			Marks << "当前";
 		QTreeWidgetItem* pItem = new QTreeWidgetItem(pSnapRoot);
 		pItem->setText(0, "├ " + Label);
-		pItem->setText(4, QString::number(Snap["files"].toVariant().toLongLong()));
-		pItem->setText(5, FormatSize64(Snap["bytes"].toVariant().toLongLong()));
+		pItem->setText(4, QString::number(Snap["accountFiles"].toVariant().toLongLong()));
+		pItem->setText(5, FormatSize64(Snap["accountBytes"].toVariant().toLongLong()));
 		pItem->setText(6, Marks.join(" · "));
 		if (Snap["isBase"].toBool())
 			pItem->setFont(0, BoldFont);
@@ -446,8 +446,9 @@ void CAccountManagerWindow::OnBridgeFinished(const QJsonObject& Result)
 			Lines << Warnings[i].toString();
 		Text += QString(" 提示：%1").arg(Lines.join("；"));
 	}
-	SetStatus(Text);
+	// 先刷新（内部会改写状态栏），再把结论放回去。
 	OnRefresh();
+	SetStatus(Text);
 }
 
 void CAccountManagerWindow::OnBridgeFailed(const QString& Error)
@@ -519,28 +520,37 @@ void CAccountManagerWindow::OnSaveSnapshot()
 	}
 	QString Hash = pItem->data(0, Qt::UserRole).toString();
 	QString SnapshotId = pItem->data(0, Qt::UserRole + 1).toString();
-	if (Hash.isEmpty() || Hash.startsWith("snap:") || SnapshotId.isEmpty()) {
-		SetStatus("请选择快照下的账号行（而不是快照标题行）。", true);
+	if (Hash.isEmpty() || Hash.startsWith("snap:")) {
+		SetStatus("请选择账号行（而不是快照/分组标题行）。", true);
 		return;
 	}
 
+	// 来源是运行态（没有快照 id）时，从箱根读，后端会先停箱保证不读到撕裂的文件。
+	bool bLive = SnapshotId.isEmpty();
 	bool bOk = false;
-	QString Password = QInputDialog::getText(this, "保存快照账号为包",
-		QString("将快照 %1 中的账号 %2 保存为账号包（无需切换快照、无需停止隔离箱），密码（可选，留空则明文包）：")
-			.arg(SnapshotId).arg(pItem->text(1)),
+	QString Password = QInputDialog::getText(this, "保存账号为包",
+		bLive
+			? QString("将运行态中的账号 %1 保存为账号包（会先停止隔离箱），密码（可选，留空则明文包）：")
+				.arg(pItem->text(1))
+			: QString("将快照 %1 中的账号 %2 保存为账号包（无需切换快照、无需停止隔离箱），密码（可选，留空则明文包）：")
+				.arg(SnapshotId).arg(pItem->text(1)),
 		QLineEdit::Password, QString(), &bOk);
 	if (!bOk)
 		return;
 
 	QStringList Args;
-	Args << "account" << "save" << Box << Hash << "--snapshot" << SnapshotId;
+	Args << "account" << "save" << Box << Hash;
+	if (!bLive)
+		Args << "--snapshot" << SnapshotId;
 
-	SetStatus("正在从快照保存账号为包...");
+	SetStatus(bLive ? "正在从运行态保存账号为包..." : "正在从快照保存账号为包...");
 	QJsonObject Result = ExecCommand(Args, Password);
 	if (Result.isEmpty())
 		return;
 
-	SetStatus(QString("快照 %1 的账号 %2 已保存为账号包。").arg(SnapshotId).arg(Hash.left(8)));
+	SetStatus(bLive
+		? QString("运行态账号 %1 已保存为账号包。").arg(Hash.left(8))
+		: QString("快照 %1 的账号 %2 已保存为账号包。").arg(SnapshotId).arg(Hash.left(8)));
 	LoadPackages();
 }
 
