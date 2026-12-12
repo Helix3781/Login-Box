@@ -88,7 +88,7 @@ void CAccountManagerWindow::BuildLayout()
 	m_pSnapTree = new QTreeWidget(m_pTabs);
 	m_pSnapTree->setAlternatingRowColors(true);
 	m_pSnapTree->setHeaderLabels(QStringList()
-		<< "本体 / 运行态 / 账号 / 快照" << "账号" << "手机号" << "Hash" << "文件数" << "大小" << "状态");
+		<< "本体 / 运行态 / 账号 / 快照" << "账号" << "手机号" << "Hash" << "账号文件数" << "账号大小" << "状态");
 	m_pTabs->addTab(m_pSnapTree, "本体与账号");
 
 	m_pAccountTree = new QTreeWidget(m_pTabs);
@@ -177,8 +177,9 @@ void CAccountManagerWindow::BuildLayout()
 
 	m_pBtnPurity = new QPushButton("纯净状态", this);
 	m_pBtnPurity->setToolTip("纯净状态 = 原始镜像的内容 + 实时文件清单，不额外备份任何内容。\n"
-		"「还原纯净」：删掉后来装的工具/缓存/垃圾，把改动过的文件从原始镜像修回来（秒级）。\n"
-		"「更新纯净」：把当前箱体记为新的纯净状态（会删旧基线，约 2 分钟）。");
+		"「还原纯净」：丢掉拍完快照后新写的那一层，指针切回原始镜像（秒级、零拷贝）。\n"
+		"「更新纯净」：把当前改动拍成新快照并设为基线（移动语义，几秒，不额外占空间；"
+		"旧基线作为父层保留，删除会丢文件）。");
 	connect(m_pBtnPurity, &QPushButton::clicked, this, &CAccountManagerWindow::OnPurityState);
 	pRow3->addWidget(m_pBtnPurity);
 	pRow3->addStretch(1);
@@ -332,9 +333,13 @@ void CAccountManagerWindow::LoadSnapshots()
 
 	// ── 第二层：运行态（当前箱 = 本体 + 账号包 + 临时改动）──────────────
 	QTreeWidgetItem* pRuntimeItem = new QTreeWidgetItem(m_pSnapTree);
+	QJsonObject Upper = Result["writableLayer"].toObject();
+	qint64 UpperFiles = Upper["files"].toVariant().toLongLong();
+	qint64 UpperBytes = Upper["bytes"].toVariant().toLongLong();
+	QString UpperNote = QString("写入层 %1 个文件 / %2").arg(UpperFiles).arg(FormatSize64(UpperBytes));
 	QString RuntimeLabel;
 	if (Runtime.isEmpty()) {
-		RuntimeLabel = "运行态：未登录（等同纯净本体）";
+		RuntimeLabel = QString("运行态：未登录（%1；还原纯净会整体丢弃）").arg(UpperNote);
 		pRuntimeItem->setText(6, "无账号");
 	} else {
 		QStringList Names;
@@ -342,7 +347,7 @@ void CAccountManagerWindow::LoadSnapshots()
 			QJsonObject Acc = Runtime[i].toObject();
 			Names << QString("%1（%2）").arg(Acc["displayName"].toString(), Acc["hash"].toString().left(8));
 		}
-		RuntimeLabel = QString("运行态：已登录 %1").arg(Names.join("、"));
+		RuntimeLabel = QString("运行态：已登录 %1（%2）").arg(Names.join("、"), UpperNote);
 		pRuntimeItem->setText(1, Runtime[0].toObject()["displayName"].toString());
 		pRuntimeItem->setText(2, Runtime[0].toObject()["phone"].toString());
 		pRuntimeItem->setText(3, Runtime[0].toObject()["hash"].toString().left(8));
@@ -395,11 +400,21 @@ void CAccountManagerWindow::LoadSnapshots()
 			Marks << "原始镜像";
 		if (Snap["isCurrent"].toBool())
 			Marks << "当前";
+		// 列 4/5 = 该快照链里的账号文件；本层自己的增量放状态列，
+		// 否则增量层只有几十个文件时会让人误以为「快照里没内容」。
+		qint64 LayerFiles = Snap["files"].toVariant().toLongLong();
+		qint64 LayerBytes = Snap["bytes"].toVariant().toLongLong();
+		qint64 AccFiles = Snap["accountFiles"].toVariant().toLongLong();
+		Marks << QString("本层 %1 个文件 / %2").arg(LayerFiles).arg(FormatSize64(LayerBytes));
 		QTreeWidgetItem* pItem = new QTreeWidgetItem(pSnapRoot);
 		pItem->setText(0, "├ " + Label);
-		pItem->setText(4, QString::number(Snap["accountFiles"].toVariant().toLongLong()));
-		pItem->setText(5, FormatSize64(Snap["accountBytes"].toVariant().toLongLong()));
+		pItem->setText(4, AccFiles > 0 ? QString::number(AccFiles) : QString("—"));
+		pItem->setText(5, AccFiles > 0
+			? FormatSize64(Snap["accountBytes"].toVariant().toLongLong())
+			: QString("—"));
 		pItem->setText(6, Marks.join(" · "));
+		pItem->setToolTip(4, "该快照链（含父层）里能看见的账号文件数；「—」= 这张快照里没有账号文件");
+		pItem->setToolTip(6, QString("本层增量：这张快照自己存了多少文件（增量层，不含父层）"));
 		if (Snap["isBase"].toBool())
 			pItem->setFont(0, BoldFont);
 		pItem->setData(0, Qt::UserRole, QString("snap:%1").arg(Id));
@@ -479,23 +494,36 @@ void CAccountManagerWindow::OnBridgeFinished(const QJsonObject& Result)
 
 	QString Text;
 	if (Op == "purity-apply") {
-		qint64 Freed = Result["deletedBytes"].toVariant().toLongLong();
-		Text = QString("已还原到纯净状态（快照 %1）：删除 %2 个文件（释放 %3），修复 %4 个。")
+		// 还原 = 丢整层写入层 + 指针切回基线。真实的丢弃量是 upperFiles/upperBytes：
+		// 「deleted」只数基线里没有的那些，改动过的文件也一起丢，不能拿它当总量。
+		qint64 UpperFiles = Result["upperFiles"].toVariant().toLongLong();
+		qint64 UpperBytes = Result["upperBytes"].toVariant().toLongLong();
+		Text = QString("已还原到纯净状态（快照 %1）：丢弃写入层 %2 个文件（%3，其中 %4 个是基线里没有的），切回原始镜像。")
 			.arg(Result["base"].toString())
-			.arg(Result["deleted"].toInt())
-			.arg(FormatSize64(Freed))
-			.arg(Result["repaired"].toInt());
+			.arg(UpperFiles)
+			.arg(FormatSize64(UpperBytes))
+			.arg(Result["deleted"].toInt());
 		if (Result["logout"].toObject()["deleted"].toInt() > 0)
-			Text += "已清除登录状态。";
+			Text += "\n已清除登录状态。";
 	} else if (Op == "purity-capture") {
 		QJsonObject Snap = Result["snapshot"].toObject();
-		Text = QString("已把当前箱体记录为新的纯净状态（快照 %1，%2 个文件）。")
+		qint64 ViewFiles = Snap["files"].toVariant().toLongLong();
+		if (Result.contains("viewFiles"))
+			ViewFiles = Result["viewFiles"].toVariant().toLongLong();
+		Text = QString("已把当前箱体记录为新的纯净状态（快照 %1，含 %2 个文件；本次只新增了这一层 %3 个文件）。")
 			.arg(Snap["id"].toString())
+			.arg(ViewFiles)
 			.arg(Snap["files"].toVariant().toLongLong());
-		if (!Result["replaced"].toString().isEmpty())
-			Text += QString("旧基线（快照 %1）已删除，总占用未增加。").arg(Result["replaced"].toString());
 	} else if (Op == "logout") {
-		Text = QString("已清除登录状态：删除 %1 个账号文件。").arg(Result["deleted"].toInt());
+		QString Mode = Result["mode"].toString();
+		if (Mode == "reset") {
+			Text = QString("账号文件存放在快照层里（只读原料），单个文件删不掉："
+				"已把整个箱体切回原始镜像，写入层的临时改动一并丢弃。");
+			if (Result["deleted"].toInt() > 0)
+				Text += QString("涉及 %1 个账号文件。").arg(Result["deleted"].toInt());
+		} else {
+			Text = QString("已清除登录状态：删除 %1 个账号文件。").arg(Result["deleted"].toInt());
+		}
 		if (Result["pointerRemoved"].toBool())
 			Text += "账号指针已移除。";
 	} else {
@@ -609,13 +637,15 @@ void CAccountManagerWindow::OnDeleteSnapshot()
 	if (SnapId == m_BaseId) {
 		QMessageBox::warning(this, "LoginBox",
 			QString("快照 %1 是「原始镜像」，纯净状态的内容就存在它里面，不能删除。\n\n"
-				"如果你已经升级完、想把当前状态作为新的起点，请先用「纯净状态 → 更新纯净」，"
-				"旧基线会在那时自动释放。").arg(SnapId));
+				"如果你已经升级完、想把当前状态作为新的起点，请先用「纯净状态 → 更新纯净」；"
+				"旧基线会作为新快照的父层保留（删它会丢失只存在于它里面的文件）。").arg(SnapId));
 		return;
 	}
 
 	if (QMessageBox::question(this, "LoginBox",
-		QString("删除快照 %1 及其快照目录？该快照占用的空间会被释放，删除后不可恢复。").arg(SnapId),
+		QString("删除快照 %1 及其快照目录？该快照占用的空间会被释放，删除后不可恢复。\n\n"
+			"注意：当前生效快照链上的每一层（包括「当前」这张本身）都不能删——删了箱内会立刻缺文件，"
+			"后端会直接拒绝。请先删链尾/不在链上的快照。").arg(SnapId),
 		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 		return;
 
@@ -624,7 +654,12 @@ void CAccountManagerWindow::OnDeleteSnapshot()
 	if (Result.isEmpty())
 		return;
 	OnRefresh();
-	SetStatus(QString("快照 %1 已删除，空间已释放。").arg(SnapId));
+	QString Done = QString("快照 %1 已删除，空间已释放。").arg(SnapId);
+	// snap-delete 的返回是 {box,deleted,merged}：merged>0 表示动手前把子层并了进来，
+	// 这会让_delete内容变化_，必须告诉用户，不然他会以为"删了就没事"。
+	if (Result["merged"].toBool())
+		Done += " 注意：本次带了 --merge，删除前已把子快照并进来，箱内内容按合并后的状态生效。";
+	SetStatus(Done);
 }
 
 // 清除登录状态：只删账号文件 + 指针 + 记账，工具/缓存/升级一律不动。
@@ -674,11 +709,12 @@ void CAccountManagerWindow::OnPurityState()
 	Dlg.setText(QString("<b>纯净状态基线：</b>%1<br>"
 		"当前登录：%2<br><br>"
 		"当前箱体相对纯净状态：<br>"
-		"· 多出 <b>%3</b> 个文件（%4） <span style='color:gray'>还原时删除</span><br>"
-		"· 改动 <b>%5</b> 个 <span style='color:gray'>从原始镜像修回</span><br>"
-		"· 缺失 <b>%6</b> 个 <span style='color:gray'>补回来</span><br><br>"
-		"<b>还原纯净</b>：只动不一致的文件，通常几秒完成；没动过的文件一个字节都不碰。<br>"
-		"<b>更新纯净</b>：把当前箱体记为新的纯净状态，旧基线快照会被删除（约 2 分钟，总量不变）。")
+		"· 多出 <b>%3</b> 个文件（%4） <span style='color:gray'>还原时丢弃</span><br>"
+		"· 改动 <b>%5</b> 个 <span style='color:gray'>随写入层一起丢弃，回到基线内容</span><br>"
+		"· 缺失 <b>%6</b> 个 <span style='color:gray'>切回基线后自动回来</span><br><br>"
+		"<b>还原纯净</b>：丢掉拍完快照后新写的那一层，指针切回原始镜像 —— 秒级、零拷贝。<br>"
+		"<b>更新纯净</b>：把当前改动拍成新快照并设为基线 —— 移动语义，几秒完成，不额外占空间；"
+		"旧基线作为父层保留（删它才会丢文件）。")
 		.arg(BaseLabel, Logged)
 		.arg(St["added"].toInt())
 		.arg(FormatSize64(AddedBytes))
@@ -690,13 +726,26 @@ void CAccountManagerWindow::OnPurityState()
 	Dlg.addButton("取消", QMessageBox::RejectRole);
 	Dlg.exec();
 
+	if (!Dlg.clickedButton() || Dlg.clickedButton()->text() == "取消") {
+		// 别把"正在对比…"留在状态栏上，看起来像还在跑。
+		SetStatus(QString("已取消。当前箱体 %1 个文件，与原始镜像一致：%2。")
+			.arg(St["liveFiles"].toVariant().toLongLong())
+			.arg(St["added"].toInt() == 0 && St["changed"].toInt() == 0 && St["removed"].toInt() == 0
+				? "是" : "否"));
+		return;
+	}
+
 	if (Dlg.clickedButton() == pApplyBtn) {
 		QString Warn = St["loggedIn"].toBool()
 			? "\n\n注意：还原后会保持「未登录」，当前登录态会被清除（账号包还在，随时可切回）。"
 			: "";
 		if (QMessageBox::question(this, "还原纯净状态",
-			QString("将删除纯净状态之后新增的 %1 个文件，并把改动/缺失的文件从原始镜像修回来。%2\n\n是否继续？")
-				.arg(St["added"].toInt()).arg(Warn),
+			QString("会丢掉拍完快照后新写的那一层（%1 个文件，%2），指针切回原始镜像快照 %3。%4\n\n"
+				"几秒完成，账号包不受影响，随时可切回。是否继续？")
+				.arg(St["added"].toInt())
+				.arg(FormatSize64(AddedBytes))
+				.arg(m_BaseId)
+				.arg(Warn),
 			QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 			return;
 		RunBridge(QStringList() << "account" << "purity" << Box << "--apply" << "--wait-ms" << "15000",
@@ -706,9 +755,10 @@ void CAccountManagerWindow::OnPurityState()
 
 	if (Dlg.clickedButton() == pCaptureBtn) {
 		if (QMessageBox::question(this, "更新纯净状态",
-			QString("会把当前箱体（含当前登录态、已装的工具）整体记录为新的纯净状态，"
-				"并删除旧的原始镜像（快照 %1）。\n\n"
-				"之后「还原纯净」就会回到这一刻的样子。约需 2 分钟，总占用不变。是否继续？").arg(m_BaseId),
+			QString("会把当前箱体（含当前登录态、已装的工具）拍成新快照并设为新的纯净状态。\n"
+				"· 只把「拍完上次快照后新写的那一层」移进新快照，几秒完成、不额外占空间；\n"
+				"· 旧基线（快照 %1）会保留为父层，不会删除（删它会丢失只存在于它里面的文件）。\n\n"
+				"之后「还原纯净」就会回到这一刻的样子。是否继续？").arg(m_BaseId),
 			QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 			return;
 		RunBridge(QStringList() << "account" << "purity" << Box << "--capture" << "--name" << "纯净状态"

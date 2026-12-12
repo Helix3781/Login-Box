@@ -477,9 +477,11 @@ SB_PROGRESS CSandBox::TakeSnapshot(const QString& Name)
 
 	foreach(const SBoxDataFile& BoxDataFile, CSandBox__BoxDataFiles) 
 	{
-		if (!QFile::copy(m_FilePath + "\\" + BoxDataFile.Name, m_FilePath + "\\snapshot-" + ID + "\\" + BoxDataFile.Name)) {
+		const QString SrcData = m_FilePath + "\\" + BoxDataFile.Name;
+		const QString DstData = m_FilePath + "\\snapshot-" + ID + "\\" + BoxDataFile.Name;
+		if (!QFile::copy(SrcData, DstData)) {
 			if (BoxDataFile.Required)
-				return SB_ERR(SB_SnapCopyDatFail);
+				return SB_ERR(SB_SnapCopyDatFail, QVariantList() << DstData << QString("QFile::copy 失败（源：%1，文件名/占用/长路径）").arg(SrcData));
 		}
 		else if (BoxDataFile.Recursive) // this one is incremental, hence delete it from the copy root, after it was copied to the snapshot
 			QFile::remove(m_FilePath + "\\" + BoxDataFile.Name);
@@ -985,7 +987,7 @@ void CSandBox::SelectSnapshotAsync(const CSbieProgressPtr& pProgress, const QStr
 			continue;
 
 		if (!QFile::copy(SourceFile, StageFile) && BoxDataFile.Required) {
-			Abort(SB_ERR(SB_SnapCopyDatFail, QVariantList() << StageFile));
+			Abort(SB_ERR(SB_SnapCopyDatFail, QVariantList() << StageFile << QString("复制注册表数据文件失败（QFile::copy 失败：源文件不可读或被占用）")));
 			return;
 		}
 	}
@@ -1063,7 +1065,7 @@ void CSandBox::SelectSnapshotAsync(const CSbieProgressPtr& pProgress, const QStr
 				QFile::rename(OldFile, FinalFile);
 			QFile::remove(StageFile);
 			(void)CSandBox__DeleteFolder(pProgress, StagingPath);
-			pProgress->Finish(SB_ERR(SB_SnapCopyDatFail, QVariantList() << FinalFile));
+			pProgress->Finish(SB_ERR(SB_SnapCopyDatFail, QVariantList() << FinalFile << QString("提交阶段 rename 失败（目标被占用或只读）")));
 			return;
 		}
 	}

@@ -290,6 +290,85 @@ BOOLEAN NtIo_FileExists(POBJECT_ATTRIBUTES objattrs)
 	return FALSE;
 }
 
+// 查询条目本身的属性，**不跟随**重解析点。
+// NtQueryAttributesFile 会跟随链接：当目标侧同名条目是一个悬空/失效的重解析点时，
+// 它返回 0xc000003a（STATUS_OBJECT_PATH_NOT_FOUND），调用方就会误判"目标不存在"，
+// 于是不删除该条目，紧接着 NtCreateFile(FILE_OVERWRITE_IF) 继续跟随链接，
+// 把同一个 0xc000003a 抛到快照/还原的错误框里。用 FILE_OPEN_REPARSE_POINT 打开
+// 再读 FileBasicInformation 才能看到"有条目、它是目录还是文件"。
+BOOLEAN NtIo_EntryInfo(POBJECT_ATTRIBUTES objattrs, FILE_BASIC_INFORMATION* pInfo)
+{
+	HANDLE handle = NULL;
+	IO_STATUS_BLOCK Iosb = {};
+
+	NTSTATUS status = NtOpenFile(&handle, FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+		objattrs, &Iosb, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT);
+	if (!NT_SUCCESS(status))
+		return FALSE;
+
+	status = NtQueryInformationFile(handle, &Iosb, pInfo, sizeof(*pInfo), FileBasicInformation);
+	NtClose(handle);
+	return NT_SUCCESS(status);
+}
+
+// 把 (ObjectName, RootDirectory) 还原成完整 NT 路径（\??\C:\...）。
+// 目录拷贝传入的是 leaf 相对名 + 父句柄，出错时只有拼回完整路径才能补建父目录。
+static std::wstring NtIo_FullPathOf(POBJECT_ATTRIBUTES objattrs)
+{
+	if (!objattrs || !objattrs->ObjectName || !objattrs->ObjectName->Buffer)
+		return L"";
+
+	std::wstring name(objattrs->ObjectName->Buffer, objattrs->ObjectName->Length / sizeof(WCHAR));
+	if (name.size() >= 4 && (name.compare(0, 4, L"\\??\\") == 0 || name.compare(0, 4, L"\\\\?\\") == 0))
+		return name;
+
+	if (name.empty() || name[0] != L'\\')
+	{
+		if (!objattrs->RootDirectory)
+			return L"";
+		BYTE buffer[4096];
+		auto nameInfo = reinterpret_cast<POBJECT_NAME_INFORMATION>(buffer);
+		if (!NT_SUCCESS(NtQueryObject(objattrs->RootDirectory, ObjectNameInformation, nameInfo, sizeof(buffer), NULL)))
+			return L"";
+		std::wstring root(nameInfo->Name.Buffer, nameInfo->Name.Length / sizeof(WCHAR));
+		if (root.empty())
+			return L"";
+		if (root.back() == L'\\')
+			root.pop_back();
+		return root + L"\\" + name;
+	}
+	return L"\\??" + name;
+}
+
+// 逐级补建父目录；已存在的层直接跳过（FILE_OPEN_IF）。
+static void NtIo_EnsureParentDir(const std::wstring& fullPath)
+{
+	const size_t cut = fullPath.find_last_of(L'\\');
+	if (cut == std::wstring::npos || cut <= 4)
+		return;
+	const std::wstring dir = fullPath.substr(0, cut);
+
+	for (size_t i = 4; i <= dir.size(); ++i)
+	{
+		if (i < dir.size() && dir[i] != L'\\')
+			continue;
+		const std::wstring sub = dir.substr(0, i);
+		if (sub.size() <= 4)
+			continue;
+
+		SNtObject obj(sub);
+		HANDLE handle = NULL;
+		IO_STATUS_BLOCK iosb = {};
+		NTSTATUS st = NtCreateFile(&handle, FILE_LIST_DIRECTORY | SYNCHRONIZE, &obj.attr, &iosb,
+			NULL, FILE_ATTRIBUTE_DIRECTORY,
+			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+			FILE_OPEN_IF, FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+		if (NT_SUCCESS(st))
+			NtClose(handle);
+	}
+}
+
 NTSTATUS NtIo_MergeFolder(POBJECT_ATTRIBUTES src_objattrs, POBJECT_ATTRIBUTES dest_objattrs, bool (*cb)(const WCHAR* info, void* param), void* param)
 {
 	NTSTATUS status = STATUS_SUCCESS;
@@ -664,11 +743,17 @@ void NtIo_CopyMetadata(HANDLE srcHandle, HANDLE dstHandle,
         while (true) {
             std::wstring streamName(entry->StreamName, entry->StreamNameLength / sizeof(WCHAR));
             if (!streamName.empty() && streamName.find(L":") != std::wstring::npos && streamName != L"::$DATA") {
-                std::wstring srcStreamPath = std::wstring(src_objattrs->ObjectName->Buffer) + streamName;
-                std::wstring dstStreamPath = std::wstring(dst_objattrs->ObjectName->Buffer) + streamName;
+                // must use LEAF + original RootDirectory: concatenating the stream name onto
+                // ObjectName->Buffer drops the root handle whenever the caller passed a
+                // relative name (the folder copier does), so NtCreateFile resolved it
+                // against the process CWD and failed with 0xc000003a - silently dropping ADS.
+                const std::wstring leaf = std::wstring(src_objattrs->ObjectName->Buffer,
+                                                       src_objattrs->ObjectName->Length / sizeof(WCHAR));
+                const std::wstring dstLeaf = std::wstring(dest_objattrs->ObjectName->Buffer,
+                                                          dest_objattrs->ObjectName->Length / sizeof(WCHAR));
 
-                SNtObject srcStreamObj(srcStreamPath);
-                SNtObject dstStreamObj(dstStreamPath);
+                SNtObject srcStreamObj(leaf + streamName, src_objattrs->RootDirectory);
+                SNtObject dstStreamObj(dstLeaf + streamName, dest_objattrs->RootDirectory);
 
                 NtIo_CopyFile(&srcStreamObj.attr, &dstStreamObj.attr, nullptr, nullptr);
             }
@@ -701,6 +786,22 @@ NTSTATUS NtIo_CopyFile(
     status = NtCreateFile(&dst_handle, GENERIC_WRITE | WRITE_DAC | WRITE_OWNER | SYNCHRONIZE, dest_objattrs, &IoStatusBlock, NULL,
                           FILE_ATTRIBUTE_NORMAL, 0, FILE_OVERWRITE_IF,
                           FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+    if (status == STATUS_OBJECT_PATH_NOT_FOUND) {
+        // 两个来源：① 同名条目是失效的重解析点（FILE_OVERWRITE_IF 跟随它时找不到目标）；
+        //          ② 目标父目录根本不在（调用方漏建 / 中途被别人删掉）。
+        // 都是幂等的：删掉残留条目、补建父目录，然后以 FILE_CREATE 重试一次，
+        // 成功路径完全不变，失败才多走这一趟。
+        if (NtIo_FileExists(dest_objattrs))
+            NtIo_DeleteFile(0, dest_objattrs, NULL, NULL);
+
+        const std::wstring dstFull = NtIo_FullPathOf(dest_objattrs);
+        if (!dstFull.empty())
+            NtIo_EnsureParentDir(dstFull);
+
+        status = NtCreateFile(&dst_handle, GENERIC_WRITE | WRITE_DAC | WRITE_OWNER | SYNCHRONIZE, dest_objattrs, &IoStatusBlock, NULL,
+                              FILE_ATTRIBUTE_NORMAL, 0, FILE_CREATE,
+                              FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+    }
     if (!NT_SUCCESS(status)) {
         NtClose(src_handle);
         return status;
@@ -957,7 +1058,11 @@ static NTSTATUS NtIo_CopyFolderExImpl(POBJECT_ATTRIBUTES src_objattrs, POBJECT_A
         SNtObject ntDestObject(FileName, destFolderHandle);
 
         FILE_BASIC_INFORMATION DstInfo = {};
-        const BOOLEAN TargetExists = NT_SUCCESS(NtQueryAttributesFile(&ntDestObject.attr, &DstInfo));
+        // 必须按"条目本身"判存在：NtQueryAttributesFile 跟随链接，悬空链接会被判成不存在，
+        // 于是下面不删除、NtCreateFile 再跟随一次，就复现 0xc000003a（快照/还原失败的报错）。
+        BOOLEAN TargetExists = NtIo_EntryInfo(&ntDestObject.attr, &DstInfo);
+        if (!TargetExists)
+            TargetExists = NT_SUCCESS(NtQueryAttributesFile(&ntDestObject.attr, &DstInfo));
         const BOOLEAN TargetIsDir = TargetExists && (DstInfo.FileAttributes & FILE_ATTRIBUTE_DIRECTORY);
 
         if (FileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
